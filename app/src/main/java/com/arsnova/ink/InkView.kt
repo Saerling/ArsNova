@@ -324,6 +324,8 @@ class InkView(context: Context) : View(context) {
 
     /** Curva de presión del lápiz: <1 más sensible (suave), >1 hay que apretar más (firme). */
     var pressCurve = 1f
+    /** Calibración personal: la presión que tú haces suave/fuerte se estira a todo el rango (ver CalibrarPresion). */
+    var pLo = 0f; var pHi = 1f
     var topInset = 0f
     fun addSticker(e: String) {
         activateAt(height / 2f); val p = page ?: return; val c = toPage(width / 2f, height / 2f)
@@ -574,10 +576,12 @@ class InkView(context: Context) : View(context) {
                 requestUnbufferedDispatch(e); hoverX = -1f
                 parent?.requestDisallowInterceptTouchEvent(true)
                 isStylus = stylusAt(e, 0); maxPointers = 1; navTravel = 0f
-                navLock = penNear && !isStylus   // la mano apoyada mientras escribes: hace falta un segundo dedo para mover la hoja
+                // un apoyo muy grande (canto de la mano) es la palma aunque el lápiz esté lejos
+                val palma = !isStylus && e.getTouchMajor(0) > dp(34f)
+                navLock = (penNear || palma) && !isStylus   // la mano apoyada mientras escribes: hace falta un segundo dedo para mover la hoja
                 if (isStylus) lastStylus = e.eventTime
                 // con el lápiz cerca (o recién usado) un dedo es casi seguro la palma: navega, no dibuja
-                if (isStylus || (!stylusOnly && e.eventTime - lastStylus > 1200)) begin(e, 0) else { mode = Mode.NAV; navReset(e, -1) }
+                if (isStylus || (!stylusOnly && !palma && e.eventTime - lastStylus > 1200)) begin(e, 0) else { mode = Mode.NAV; navReset(e, -1) }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex; maxPointers = maxOf(maxPointers, e.pointerCount)
@@ -645,7 +649,9 @@ class InkView(context: Context) : View(context) {
     }
 
     /** El lápiz da presión real; con el dedo se simula con la velocidad (rápido = fino). */
-    private fun pressure(p: Float) = if (isStylus) (if (pressCurve == 1f) p else Math.pow(p.coerceIn(0f, 1f).toDouble(), pressCurve.toDouble()).toFloat()) else fingerP
+    private fun pressure(p: Float): Float { if (!isStylus) return fingerP
+        val n = if (pLo == 0f && pHi == 1f) p else ((p - pLo) / (pHi - pLo)).coerceIn(0.03f, 1f)   // calibrada a tu mano
+        return if (pressCurve == 1f) n else Math.pow(n.coerceIn(0f, 1f).toDouble(), pressCurve.toDouble()).toFloat() }
 
     private fun moveDraw(e: MotionEvent) {
         val i = e.findPointerIndex(pid); if (i < 0) return

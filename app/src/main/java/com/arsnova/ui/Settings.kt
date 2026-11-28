@@ -93,6 +93,13 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                 Toggle("Tinta de baja latencia (experimental)", "Jetpack Ink pinta el trazo en curso pegado al lápiz (bolígrafo, pluma, monolínea y rotulador). Se aplica al abrir un cuaderno", lowLat) { lowLat = it; p.edit().putBoolean("lowLatency", it).apply() }
                 Toggle("Gestos con los dedos", "Toque con dos dedos para deshacer, con tres para rehacer", gestures) { gestures = it; p.edit().putBoolean("tapGestures", it).apply() }
                 Choice("Presión del lápiz", listOf("Suave", "Normal", "Firme"), press) { press = it; p.edit().putInt("press", it).apply() }
+                var cal by remember { mutableStateOf(false) }; var calOk by remember { mutableStateOf(p.contains("pHi")) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Calibrar a mi mano"); Text(if (calOk) "Calibrado: tu trazo suave y tu trazo fuerte cubren todo el grosor" else "Escribe suave y fuerte unos segundos y el lápiz se ajusta a ti",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
+                    if (calOk) TextButton({ p.edit().remove("pLo").remove("pHi").apply(); calOk = false }) { Text("Quitar") }
+                    FilledTonalButton({ cal = true }) { Text(if (calOk) "Repetir" else "Calibrar") } }
+                if (cal) CalibrarPresion({ cal = false }) { lo, hi -> p.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply(); calOk = true; cal = false }
                 Choice("Doble toque del lápiz", listOf("Rueda", "Borrador", "Deshacer", "Lazo", "Nada"), tapAction) { tapAction = it; p.edit().putInt("tapAction", it).apply() }
                 Text("Compatible con Huawei M-Pencil (2.ª/3.ª gen/Pro), S Pen y lápices USI. Si tu lápiz usa otro gesto, configúralo desde ⋯ en el editor.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(horizontal = 20.dp)) } }

@@ -222,7 +222,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         view.hlStraight = slot.tool == Tool.HIGHLIGHTER && slot.mode == 1
         view.onErased = { if (prefs.getBoolean("eraseBack", false) && slot.tool == Tool.ERASER) { active = lastPen.coerceIn(0, slots.size - 1); prefs.edit().putInt("slot", active).apply() } }
         view.penStyle = slot.style; view.stabilize = if (beautify) maxOf(slot.stab, 0.4f) else slot.stab; view.shapesOn = shapesOn; view.stylusOnly = stylusOnly
-        view.tapGestures = prefs.getBoolean("tapGestures", true); view.holdErase = prefs.getBoolean("holdErase", true); view.zoomLock = zoomLock; view.onZoom = { zoom = it }; view.pressCurve = when (prefs.getInt("press", 1)) { 0 -> 0.7f; 2 -> 1.45f; else -> 1f }
+        view.tapGestures = prefs.getBoolean("tapGestures", true); view.holdErase = prefs.getBoolean("holdErase", true); view.zoomLock = zoomLock; view.onZoom = { zoom = it }; view.pressCurve = when (prefs.getInt("press", 1)) { 0 -> 0.7f; 2 -> 1.45f; else -> 1f }; view.pLo = prefs.getFloat("pLo", 0f); view.pHi = prefs.getFloat("pHi", 1f)
     }
     LaunchedEffect(dirty) { if (dirty > 0) { delay(1200); save() } }
     // Al pasar a segundo plano se guarda ya (sin esperar la pausa de 1,2 s): si el sistema mata el proceso no se pierde lo último escrito.
