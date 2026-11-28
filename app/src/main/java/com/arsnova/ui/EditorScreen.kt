@@ -147,6 +147,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     }
     var latexView by remember { mutableStateOf(false) }
     var texBusy by remember { mutableStateOf(false) }
+    var review by remember { mutableStateOf<List<com.arsnova.ink.PageLatex.Grupo>>(emptyList()) }
+    var reviewing by remember { mutableStateOf(false) }
     // ---- buscador dentro de la nota
     var finding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -517,11 +519,12 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         // sin internet: el decisor separa texto, fórmulas y dibujos, y cada parte la lee su reconocedor
                         val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.arsnova.ink.PageLatex.convert(ctx, pg, nb.title) } }; texBusy = false
                         r.onSuccess { o -> if (o.text + o.math == 0) android.widget.Toast.makeText(ctx, com.arsnova.ink.Recognizer.error?.let { "Reconocimiento no disponible: $it" } ?: "No encontré texto ni fórmulas en esta página", android.widget.Toast.LENGTH_LONG).show()
-                            else { tex = o.tex; pg.tex = o.tex; dirty++; android.widget.Toast.makeText(ctx, "${o.text} renglones de texto · ${o.math} fórmulas" + (if (o.drawings > 0) " · ${o.drawings} dibujos" else ""), android.widget.Toast.LENGTH_SHORT).show() } }
+                            else { tex = o.tex; pg.tex = o.tex; dirty++; review = o.groups; android.widget.Toast.makeText(ctx, "${o.text} renglones de texto · ${o.math} fórmulas" + (if (o.drawings > 0) " · ${o.drawings} dibujos" else ""), android.widget.Toast.LENGTH_SHORT).show() } }
                             .onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } } },
                     onTex = { tex = it; pg.tex = it; dirty++ }, onConvert = {
                     if (hasKey) convert()
-                }, onExport = { exportTex(tex) }) { latexView = false }
+                }, onExport = { exportTex(tex) }, onReview = if (review.isNotEmpty()) ({ reviewing = true }) else null) { latexView = false }
+                if (reviewing) com.arsnova.ui.RevisarDecisor(review) { reviewing = false }
             }
             if (collapsed) {
                 // posición libre, guardada como fracción de la pantalla

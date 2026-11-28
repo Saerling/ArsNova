@@ -179,7 +179,11 @@ class InkView(context: Context) : View(context) {
 
     private val snap = Runnable {
         if (shapesOn && mode == Mode.DRAW && curN >= 18) {
-            val fit = Shapes.fit(cur, curN)
+            var fit = Shapes.fit(cur, curN)
+            // con un modelo de figuras entrenado: si está seguro de que no es una figura (una letra, un garabato), no se endereza
+            if (fit != null && fit.kind != Shapes.NONE) Router.figures(context)?.let { m ->
+                val xy = FloatArray(curN / 3 * 2) { i -> cur[(i / 2) * 3 + (i % 2)] }
+                m.classify(xy, intArrayOf(0))?.let { p -> if (p.best == Router.FIGURAS.lastIndex && p.p[p.best] > 0.7f) fit = Shapes.Fit(Shapes.NONE, FloatArray(0), false) } }
             // no se parece a ninguna figura (letra, garabato): se deja como está y se puede seguir escribiendo
             if (fit != null && fit.kind == Shapes.NONE) return@Runnable
             dropWet(); snapped = true; sx0 = cur[0]; sy0 = cur[1]; predN = 0; snapClosed = fit?.closed == true

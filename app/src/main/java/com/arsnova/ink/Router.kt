@@ -15,18 +15,31 @@ import kotlin.math.*
  */
 class Router private constructor(private val inits: Map<Int, Pair<IntArray, FloatArray>>, private val nodes: List<Node>, private val inputs: IntArray, private val output: Int) {
     enum class Kind { TEXT, FORMULA, CIRCUIT, DRAWING }
+    /** Probabilidades por clase. En el decisor las clases son [Kind]; en el de figuras, [FIGURAS]. */
     class Probs(val p: FloatArray) {
-        val top get() = Kind.entries[p.indices.maxBy { p[it] }]
+        val best get() = p.indices.maxBy { p[it] }
+        val top get() = Kind.entries[best]
         fun of(k: Kind) = p[k.ordinal]
-        override fun toString() = Kind.entries.joinToString { "${it.name.lowercase()} ${"%.2f".format(p[it.ordinal])}" }
+        override fun toString() = p.joinToString { "%.2f".format(it) }
     }
+    val classes get() = inits[nodes.last().ins[1]]?.first?.get(0) ?: 0
     private class Node(val op: Int, val ins: IntArray, val out: Int, val attrs: Map<Int, LongArray>)
     private class T(val shape: IntArray, val d: FloatArray)
 
     companion object {
         const val ASSET = "models/region_router.abnn"
+        /** Clases del modelo de figuras (tools/entrenar/entrenar_grupos.py usa el mismo orden). */
+        val FIGURAS = listOf("linea", "flecha", "circulo", "elipse", "rectangulo", "triangulo", "rombo", "pentagono", "hexagono", "estrella", "otro")
         @Volatile private var inst: Router? = null
-        fun get(ctx: Context): Router? = inst ?: synchronized(this) { inst ?: runCatching { parse(ctx.assets.open(ASSET).use { it.readBytes() }) }.getOrNull()?.also { inst = it } }
+        @Volatile private var fig: Router? = null
+        /** Modelos entrenados con tu letra (Ajustes › Modelos); el decisor tiene uno de serie, las figuras no. */
+        fun custom(ctx: Context) = java.io.File(ctx.filesDir, ASSET)
+        fun figFile(ctx: Context) = java.io.File(ctx.filesDir, "models/figuras.abnn")
+        fun reset() { inst = null; fig = null }
+        fun get(ctx: Context): Router? = inst ?: synchronized(this) { inst ?: runCatching {
+            custom(ctx).takeIf { it.isFile }?.let { f -> runCatching { parse(f.readBytes()).takeIf { it.classes == 4 } }.getOrNull() } ?: parse(ctx.assets.open(ASSET).use { it.readBytes() }) }.getOrNull()?.also { inst = it } }
+        /** Modelo de figuras, si ya entrenaste uno. */
+        fun figures(ctx: Context): Router? = fig ?: synchronized(this) { fig ?: figFile(ctx).takeIf { it.isFile }?.let { f -> runCatching { parse(f.readBytes()).takeIf { it.classes == FIGURAS.size } }.getOrNull() }?.also { fig = it } }
 
         // operaciones que usa este modelo (abnn.c)
         private const val CONV = 0; private const val RELU = 6; private const val REDUCEMEAN = 11; private const val GEMM = 12; private const val CONCAT = 19; private const val MAXPOOL = 22

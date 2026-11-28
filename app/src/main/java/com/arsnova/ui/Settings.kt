@@ -45,6 +45,8 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var fxLib by remember { mutableStateOf(false) }
     var dictado by remember { mutableStateOf(false) }
+    var figuras by remember { mutableStateOf(false) }
+    if (figuras) { androidx.activity.compose.BackHandler { figuras = false }; FigurasScreen { figuras = false }; return }
     if (dictado) { androidx.activity.compose.BackHandler { dictado = false }; DictadoScreen { dictado = false }; return }
     if (fxLib) { androidx.activity.compose.BackHandler { fxLib = false }; com.arsnova.fx.BibliotecaFxPantalla(remember { catalogoArsNova(p) }, { fxLib = false }); return }
 
@@ -102,15 +104,28 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                     trailingContent = { TextButton({ rec = "Descargando…"; scope.launch { check() } }) { Text("Reintentar") } })
                 ListItem({ Text("Entrenar el reconocedor de fórmulas") }, supportingContent = { Text("Copia fórmulas con tu letra para que «A fórmula» te entienda mejor · ${com.arsnova.data.Dictado.count(ctx)} muestras") },
                     trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) }, modifier = Modifier.clickable { dictado = true })
-                var mine by remember { mutableStateOf(com.arsnova.ink.MathInk.custom(ctx).isFile) }
+                var mine by remember { mutableStateOf(com.arsnova.ink.MathInk.custom(ctx).isFile || com.arsnova.ink.Router.custom(ctx).isFile || com.arsnova.ink.Router.figFile(ctx).isFile) }
                 val pickModel = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) scope.launch {
-                        val ok = withContext(Dispatchers.IO) { runCatching { val b = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }; com.arsnova.ink.MathInk.parse(b)
-                            com.arsnova.ink.MathInk.custom(ctx).apply { parentFile?.mkdirs() }.writeBytes(b) }.isSuccess }
-                        com.arsnova.ink.MathInk.reset(); mine = com.arsnova.ink.MathInk.custom(ctx).isFile
-                        android.widget.Toast.makeText(ctx, if (ok) "Modelo cargado: «A fórmula» ya usa tu modelo" else "Ese archivo no es un modelo .ablm válido", android.widget.Toast.LENGTH_LONG).show() } }
-                ListItem({ Text("Modelo de fórmulas") }, supportingContent = { Text(if (mine) "Usando tu modelo entrenado" else "El original de AbelNotes · carga aquí el .ablm que sale del cuaderno de Colab") },
-                    trailingContent = { if (mine) TextButton({ com.arsnova.ink.MathInk.custom(ctx).delete(); com.arsnova.ink.MathInk.reset(); mine = false }) { Text("Original") } },
+                        // .ablm = fórmulas; .abnn = decisor (4 clases) o figuras (11 clases), según lo que traiga el archivo
+                        val msg = withContext(Dispatchers.IO) { runCatching { val b = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                            when (String(b, 0, 4, Charsets.US_ASCII)) {
+                                "ABLM" -> { com.arsnova.ink.MathInk.parse(b); com.arsnova.ink.MathInk.custom(ctx).apply { parentFile?.mkdirs() }.writeBytes(b); "Modelo de fórmulas cargado" }
+                                "ABNN" -> { val n = com.arsnova.ink.Router.parse(b).classes
+                                    val f = when (n) { 4 -> com.arsnova.ink.Router.custom(ctx); com.arsnova.ink.Router.FIGURAS.size -> com.arsnova.ink.Router.figFile(ctx); else -> error("$n clases") }
+                                    f.apply { parentFile?.mkdirs() }.writeBytes(b); if (n == 4) "Decisor cargado" else "Modelo de figuras cargado" }
+                                else -> error("formato") } }.getOrElse { "Ese archivo no es un modelo de ArsNova" } }
+                        com.arsnova.ink.MathInk.reset(); com.arsnova.ink.Router.reset(); mine = com.arsnova.ink.MathInk.custom(ctx).isFile || com.arsnova.ink.Router.custom(ctx).isFile || com.arsnova.ink.Router.figFile(ctx).isFile
+                        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } }
+                val saveSamples = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+                    if (uri != null) scope.launch { val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { com.arsnova.data.Muestras.exportZip(ctx, it) } }.isSuccess }
+                        android.widget.Toast.makeText(ctx, if (ok) "Muestras exportadas" else "No se pudo exportar", android.widget.Toast.LENGTH_SHORT).show() } }
+                ListItem({ Text("Dibujar figuras") }, supportingContent = { Text("Para entrenar el modelo de figuras · ${com.arsnova.data.Muestras.count(ctx, com.arsnova.data.Muestras.FIGURAS)} muestras") },
+                    trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) }, modifier = Modifier.clickable { figuras = true })
+                ListItem({ Text("Exportar muestras del decisor y de figuras") }, supportingContent = { Text("${com.arsnova.data.Muestras.count(ctx, com.arsnova.data.Muestras.DECISOR)} del decisor (se guardan al revisar «Convertir página») · ${com.arsnova.data.Muestras.count(ctx, com.arsnova.data.Muestras.FIGURAS)} de figuras") },
+                    modifier = Modifier.clickable { saveSamples.launch("ArsNova-grupos.zip") })
+                ListItem({ Text("Cargar modelo entrenado") }, supportingContent = { Text(if (mine) "Usando modelos entrenados con tu letra" else "El .ablm (fórmulas) o .abnn (decisor, figuras) que sale de Colab") },
+                    trailingContent = { if (mine) TextButton({ com.arsnova.ink.MathInk.custom(ctx).delete(); com.arsnova.ink.Router.custom(ctx).delete(); com.arsnova.ink.Router.figFile(ctx).delete(); com.arsnova.ink.MathInk.reset(); com.arsnova.ink.Router.reset(); mine = false }) { Text("Originales") } },
                     modifier = Modifier.clickable { pickModel.launch(arrayOf("*/*")) })
                 Choice("Plantilla por defecto", listOf("Blanco", "Rayado", "Cuadrícula", "Puntos"), tpl) { tpl = it; p.edit().putInt("tpl", it).apply() } } }
             item {

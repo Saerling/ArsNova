@@ -16,7 +16,9 @@ import com.arsnova.data.Stroke
  *    sola en su renglón sale como ecuación aparte. Los textos y fórmulas ya tecleados entran en su sitio.
  */
 object PageLatex {
-    class Out(val tex: String, val text: Int, val math: Int, val drawings: Int)
+    /** Un grupo tal como lo vio el decisor: para revisarlo y, si se equivocó, guardarlo como muestra para entrenarlo. */
+    class Grupo(val strokes: List<Stroke>, val kind: Router.Kind)
+    class Out(val tex: String, val text: Int, val math: Int, val drawings: Int, val groups: List<Grupo> = emptyList())
     private class G(val strokes: MutableList<Stroke>, val box: RectF)
     private class Part(val box: RectF, val kind: Router.Kind, val s: String)
 
@@ -51,12 +53,13 @@ object PageLatex {
 
     suspend fun convert(ctx: Context, p: Page, title: String): Out {
         val router = Router.get(ctx); val math = MathInk.get(ctx)
-        val parts = ArrayList<Part>(); var nt = 0; var nm = 0; var nd = 0
+        val parts = ArrayList<Part>(); var nt = 0; var nm = 0; var nd = 0; val seen = ArrayList<Grupo>()
         for (g in groups(p.strokes.toList())) {
             val box = RectF(g[0].bounds); g.forEach { box.union(it.bounds) }
             val pr = router?.classify(g)
             var kind = when { pr == null -> Router.Kind.TEXT; pr.of(Router.Kind.FORMULA) >= 0.5f -> Router.Kind.FORMULA
                 pr.of(pr.top) < 0.45f -> Router.Kind.DRAWING; else -> pr.top }
+            seen += Grupo(g, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind)
             var s = ""
             if (kind == Router.Kind.FORMULA) {
                 val r = math?.recognizeStrokes(g)
@@ -81,6 +84,6 @@ object PageLatex {
                 else -> xs.filter { it.kind != Router.Kind.DRAWING }.joinToString(" ") { if (it.kind == Router.Kind.FORMULA) "\$${it.s}\$" else it.s }
             }
         }.fold(ArrayList<String>()) { a, s -> if (!(s == "% (dibujo)" && a.lastOrNull() == s)) a += s; a }.joinToString("\n\n")
-        return Out("\\section{${escape(title)}}\n\n$body\n", nt, nm, nd)
+        return Out("\\section{${escape(title)}}\n\n$body\n", nt, nm, nd, seen)
     }
 }

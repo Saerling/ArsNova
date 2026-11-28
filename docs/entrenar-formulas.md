@@ -19,3 +19,18 @@ El reconocedor de fórmulas (`ink/MathInk.kt`) viene con el modelo de AbelNotes,
   baja (5e-5) para afinar sin olvidar lo que ya sabe.
 - Solo se aprenden los 228 símbolos del modelo: las muestras con símbolos que no conoce (`\ln`, `\sin`, `\text`…) se saltan.
 - Tus muestras y el modelo resultante se quedan contigo; nada se sube a ningún sitio salvo a tu Colab.
+
+# Entrenar el decisor y las figuras
+
+Los dos modelos miran un grupo de trazos y dicen qué es: el **decisor** (texto, fórmula o dibujo, usado por
+«Convertir página») y el de **figuras** (línea, flecha, círculo… u «otro»; con él, al dejar el lápiz quieto solo se
+endereza lo que de verdad es una figura). Comparten entrada y red (`tools/entrenar/grupos.py`, comprobado igual
+que el original de AbelNotes y que `ink/Router.kt`).
+
+1. **Muestras del decisor:** en la vista LaTeX, tras «Convertir página», toca **Revisar**, corrige lo que esté mal y **Guardar**.
+2. **Muestras de figuras:** *Ajustes › Escritura › Dibujar figuras* (pide primero las que tienen menos).
+3. **Exporta** (*Exportar muestras del decisor y de figuras*) y abre
+   [el cuaderno de Colab](https://colab.research.google.com/github/Saerling/ArsNova/blob/main/tools/entrenar/entrenar_grupos.ipynb).
+4. **Carga** el `.abnn` en *Ajustes › Escritura › Cargar modelo entrenado* (la app reconoce cuál es por su número de clases).
+
+Para una versión de pago: estos modelos solo aprenden de tus muestras, así que no arrastran licencias no comerciales.

@@ -119,7 +119,7 @@ fun LatexDoc(tex: String, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, hasKey: Boolean, onKey: (String) -> Unit, onTranscribe: () -> Unit, onTex: (String) -> Unit, onConvert: () -> Unit, onExport: () -> Unit, onClose: () -> Unit) {
+fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, hasKey: Boolean, onKey: (String) -> Unit, onTranscribe: () -> Unit, onTex: (String) -> Unit, onConvert: () -> Unit, onExport: () -> Unit, onReview: (() -> Unit)? = null, onClose: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(3) }
     val clip = LocalClipboardManager.current
     androidx.activity.compose.BackHandler(onBack = onClose)
@@ -151,6 +151,7 @@ fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, has
             Text("LaTeX · $title", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
             TextButton(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (busy) "Convirtiendo…" else "Convertir página") }
             if (hasKey) TextButton(onConvert, enabled = !busy) { Text("Con IA") }
+            onReview?.let { TextButton(it, enabled = !busy) { Text("Revisar") } }
             IconButton({ clip.setText(AnnotatedString(tex)) }, enabled = tex.isNotBlank()) { Icon(ArsIcons.Copy, "Copiar código") }
             IconButton(onExport, enabled = tex.isNotBlank()) { Icon(ArsIcons.Export, "Exportar .tex") }
         }
