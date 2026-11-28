@@ -81,13 +81,15 @@ val CoverColors = listOf(0xFF1C1C1E, 0xFF3A3A3C, 0xFF2D5BD9, 0xFF1F8A5B, 0xFFB38
 private fun type(): Typography {
     val d = Typography()
     fun TextStyle.inter(w: FontWeight) = copy(fontFamily = Inter, fontWeight = w, letterSpacing = (-0.02).em)
+    // Escala tipográfica 28/22/17/16/15/13/11 (guía de tamaños para móvil vista en el feed de UI/UX de Threads):
+    // pocos tamaños bien separados en vez de muchos casi iguales.
     return Typography(
         displayLarge = d.displayLarge.inter(FontWeight.Bold), displayMedium = d.displayMedium.inter(FontWeight.Bold), displaySmall = d.displaySmall.inter(FontWeight.Bold),
-        headlineLarge = d.headlineLarge.inter(FontWeight.Bold).copy(fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.035).em),
-        headlineMedium = d.headlineMedium.inter(FontWeight.Bold), headlineSmall = d.headlineSmall.inter(FontWeight.SemiBold),
-        titleLarge = d.titleLarge.inter(FontWeight.SemiBold), titleMedium = d.titleMedium.inter(FontWeight.SemiBold).copy(fontSize = 15.sp), titleSmall = d.titleSmall.inter(FontWeight.SemiBold),
-        bodyLarge = d.bodyLarge.inter(FontWeight.Medium).copy(fontSize = 15.sp, lineHeight = 22.sp), bodyMedium = d.bodyMedium.inter(FontWeight.Medium), bodySmall = d.bodySmall.inter(FontWeight.Medium),
-        labelLarge = d.labelLarge.inter(FontWeight.SemiBold), labelMedium = d.labelMedium.inter(FontWeight.SemiBold), labelSmall = d.labelSmall.inter(FontWeight.SemiBold),
+        headlineLarge = d.headlineLarge.inter(FontWeight.Bold).copy(fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.03).em),
+        headlineMedium = d.headlineMedium.inter(FontWeight.Bold).copy(fontSize = 22.sp, lineHeight = 28.sp), headlineSmall = d.headlineSmall.inter(FontWeight.SemiBold).copy(fontSize = 22.sp, lineHeight = 28.sp),
+        titleLarge = d.titleLarge.inter(FontWeight.SemiBold).copy(fontSize = 22.sp, lineHeight = 28.sp), titleMedium = d.titleMedium.inter(FontWeight.SemiBold).copy(fontSize = 17.sp, lineHeight = 22.sp), titleSmall = d.titleSmall.inter(FontWeight.SemiBold).copy(fontSize = 15.sp, lineHeight = 20.sp),
+        bodyLarge = d.bodyLarge.inter(FontWeight.Medium).copy(fontSize = 16.sp, lineHeight = 23.sp), bodyMedium = d.bodyMedium.inter(FontWeight.Medium).copy(fontSize = 15.sp, lineHeight = 21.sp), bodySmall = d.bodySmall.inter(FontWeight.Medium).copy(fontSize = 13.sp, lineHeight = 18.sp),
+        labelLarge = d.labelLarge.inter(FontWeight.SemiBold).copy(fontSize = 15.sp), labelMedium = d.labelMedium.inter(FontWeight.SemiBold).copy(fontSize = 13.sp), labelSmall = d.labelSmall.inter(FontWeight.SemiBold).copy(fontSize = 11.sp),
     )
 }
 private val ArsType by lazy { type() }

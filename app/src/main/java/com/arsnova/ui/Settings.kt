@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,14 +60,18 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
     }
 
     Ambient { Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { TopAppBar({ Text("Ajustes", style = MaterialTheme.typography.headlineLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), navigationIcon = { IconButton(onBack) { Icon(ArsIcons.Back, "Atrás") } }) }) { pad ->
-        LazyColumn(Modifier.padding(pad)) {
+        // en la tablet los ajustes no se estiran a todo el ancho: columna legible centrada
+        LazyColumn(Modifier.padding(pad).fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)) {
             item { Header("Personalización"); Group {
                 Choice("Tema", listOf("Sistema", "Claro", "Oscuro"), theme, onTheme)
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Transparencia de barras y paneles", Modifier.weight(1f)); Text("${Math.round((1f - Look.glass) * 100)} %", color = Ars.Muted) }
                     Slider(1f - Look.glass, { Look.glass = 1f - it; Look.save(p) }, valueRange = 0f..0.5f)
                     // muestra en vivo
-                    Box(Modifier.fillMaxWidth().height(64.dp).clip(squircle(18)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF2D5BD9), androidx.compose.ui.graphics.Color(0xFFF2B705), androidx.compose.ui.graphics.Color(0xFFE5484D)))), contentAlignment = Alignment.Center) {
+                    // muestra sobre una hoja rayada (lo que de verdad hay detrás de las barras), no un degradado de colores
+                    Box(Modifier.fillMaxWidth().height(64.dp).clip(squircle(18)).background(androidx.compose.ui.graphics.Color(0xFFF7F5F0)).drawBehind {
+                        var y = 14.dp.toPx(); while (y < size.height) { drawLine(androidx.compose.ui.graphics.Color(0xFFD9D3C7), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += 14.dp.toPx() }
+                        drawLine(androidx.compose.ui.graphics.Color(0x66E0533D), androidx.compose.ui.geometry.Offset(28.dp.toPx(), 0f), androidx.compose.ui.geometry.Offset(28.dp.toPx(), size.height), 1.dp.toPx()) }, contentAlignment = Alignment.Center) {
                         Pill { Icon(ArsIcons.Pen, null, Modifier.padding(start = 14.dp)); Text("Así se ven las barras", Modifier.padding(horizontal = 12.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge) } }
                 }
                 Choice("Esquinas", listOf("Mochy", "Continuas (BitChord)", "Redondas"), Look.corners) { Look.corners = it; Look.save(p) }

@@ -248,7 +248,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
  save(true); prefs.edit().putBoolean("stylusOnly", stylusOnly).apply() } }
 
     Scaffold(
-        topBar = {
+        // con la vista LaTeX abierta la barra del editor se oculta: antes se pintaba encima de la cabecera de la vista
+        topBar = { if (!latexView) {
             TopAppBar(
                 title = { Pill { Text(nb.title, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), maxLines = 1, style = MaterialTheme.typography.titleMedium) } },
                 navigationIcon = { Pill(Modifier.padding(start = 8.dp)) { IconButton(onBack) { Icon(ArsIcons.Back, "Atrás") } } },
@@ -292,7 +293,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                 } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
             )
-        },
+        } },
     ) { pad ->
         val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { pad.calculateTopPadding().toPx() }
         SideEffect { if (view.topInset != topPx) { view.topInset = topPx; view.fit() } }

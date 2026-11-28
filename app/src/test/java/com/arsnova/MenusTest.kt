@@ -152,9 +152,17 @@ class MenusTest {
         done("menus-library")
     }
 
+    /** La vista LaTeX tapa la barra del editor (antes la barra se pintaba encima de su cabecera). */
+    @Test fun latexView() {
+        val (r, id) = repo(); rule.setContent { ArsTheme(2) { EditorScreen(r, id) {} } }; rule.waitForIdle()
+        desc("Menú de la nota"); tap("Vista LaTeX"); rule.waitForIdle(); shot("latex-view")
+        has("LaTeX ·"); has("Convertir esta página")
+        assertTrue("la barra del editor sigue encima", rule.onAllNodesWithContentDescription("Buscar en la nota").fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun settings() {
         var back = false
-        rule.setContent { ArsTheme(2) { SettingsScreen(2, {}) { back = true } } }; rule.waitForIdle()
+        rule.setContent { ArsTheme(2) { SettingsScreen(2, {}) { back = true } } }; rule.waitForIdle(); shot("settings")
         val toggles = rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size
         step("Interruptores ($toggles)") { assertTrue("no hay interruptores accesibles", toggles > 0); for (i in 0 until toggles) { rule.onAllNodes(isToggleable())[i].performScrollTo().performClick(); rule.onAllNodes(isToggleable())[i].performClick() } }
         step("Atrás") { desc("Atrás"); assertTrue(back) }

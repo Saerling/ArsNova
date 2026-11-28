@@ -125,7 +125,7 @@ fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, has
     androidx.activity.compose.BackHandler(onBack = onClose)
     @Composable fun Sheet(m: Modifier) = Box(m.clip(squircle(22)).background(Color.White).verticalScroll(rememberScrollState())) { Image(sheet, "Manuscrito", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
     @Composable fun Code(m: Modifier) = OutlinedTextField(tex, onTex, m, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), shape = squircle(22),
-        placeholder = { Text("\\section{Título}\nTexto con $ x^2 $ y ecuaciones:\n\\[ E = mc^2 \\]") },
+        placeholder = { Text("\\section{Título}\nTexto con $ x^2 $ y ecuaciones:\n\\[ E = mc^2 \\]", color = Ars.Muted.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)) },
         colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Ars.Card, focusedContainerColor = Ars.Card, unfocusedBorderColor = Color.Transparent, focusedBorderColor = Ars.Line))
     @Composable fun Doc(m: Modifier) = Box(m.clip(squircle(22)).background(Ars.Card).verticalScroll(rememberScrollState())) {
         if (tex.isNotBlank()) LatexDoc(tex, Modifier.fillMaxWidth().padding(22.dp))
