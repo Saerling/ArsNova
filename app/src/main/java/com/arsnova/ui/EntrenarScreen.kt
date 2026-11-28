@@ -75,6 +75,7 @@ fun EntrenarScreen() {
                 Paso(3, "Carga tus modelos", if (propios.isEmpty()) "Elige el archivo «ArsNova-modelos.zip» que te descargó Colab." else "En uso, entrenados con tu letra: ${propios.joinToString(", ")}.") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ load.launch(arrayOf("*/*")) }, enabled = !busy) { Text(if (busy) "Cargando…" else "Cargar modelos") }
+                        if (Modelos.informe(ctx) != null) TextButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Modelos.informe(ctx)), "Compartir informe de modelos")) }) { Text("Informe") }
                         if (propios.isNotEmpty()) TextButton({ Modelos.originales(ctx); propios = emptyList(); ownText = false; toast("Volviste a los modelos originales") }) { Text("Volver a los originales") } } }
             } }
             item(span = { GridItemSpan(maxLineSpan) }) { Text("Muestras por modelo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }

@@ -32,6 +32,9 @@ object Modelos {
     private fun reset() { MathInk.reset(); Router.reset(); TextInk.reset() }
 
     /** Instala lo que traiga el archivo y dice qué cargó. Falla si no reconoce nada. */
+    /** Informe del último lote entrenado (muestras, métricas, huellas de archivo), tal como lo dejó Colab. */
+    fun informe(ctx: Context): String? = java.io.File(ctx.filesDir, "models/informe.json").takeIf { it.exists() }?.readText()
+
     fun instalar(ctx: Context, b: ByteArray): String {
         val hechos = ArrayList<String>()
         fun one(name: String, data: ByteArray, extra: Map<String, ByteArray>) {
@@ -50,6 +53,7 @@ object Modelos {
             val files = HashMap<String, ByteArray>()
             java.util.zip.ZipInputStream(b.inputStream()).use { z -> var e = z.nextEntry; while (e != null) { if (!e.isDirectory) files[java.io.File(e.name).name] = z.readBytes(); e = z.nextEntry } }
             for ((n, d) in files) runCatching { one(n, d, files) }
+            files["informe.json"]?.let { java.io.File(ctx.filesDir, "models/informe.json").apply { parentFile?.mkdirs() }.writeBytes(it) }
         } else runCatching { one(if (head == "ABLM") "m.ablm" else "m.abnn", b, emptyMap()) }
         reset()
         require(hechos.isNotEmpty()) { "Ese archivo no trae modelos de ArsNova" }
