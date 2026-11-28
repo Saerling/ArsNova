@@ -17,6 +17,10 @@ ArsNova se distribuye bajo la licencia AGPL-3.0 o posterior (ver `LICENSE`). Las
 El motor de tinta (`ink/Nib.kt`, `ink/Ink.kt`, `ink/InkView.kt`) y los iconos (`ui/ArsIcons.kt`) son código propio.
 StarNote, Notewise, FreeNotes, Notability y similares son solo referencias de funciones: su código es cerrado y no se usa.
 - **AbelNotes** — github.com/abelnotes/abelnotes (AGPL-3.0). Inspiración para la sincronización con WebDAV/Nextcloud
-  con fusión de 3 vías por elemento, la guía del formato de archivo y el papel isométrico. No se copió código.
+  con fusión de 3 vías por elemento, la guía del formato de archivo y el papel isométrico. `ink/MathInk.kt` es un port a
+  Kotlin de su reconocedor de fórmulas (`lib/features/canvas/data/ink_recognizer/`, AGPL-3.0).
+- **Modelo de fórmulas `assets/models/math_ink.ablm`** — de AbelNotes, licencia **CC BY-SA 4.0** (ver su `ml/MODEL_CARD.md`).
+  Entrenado con símbolos de HWRT (Martin Thoma, ODbL 1.0, zenodo.org/records/50022), etiquetas LaTeX de MathWriting
+  (CC BY-SA 4.0) y escritura del autor de AbelNotes. Se distribuye sin cambios (sha256 `4e247ea7…b24b3`).
 - **Jetpack Ink** (androidx.ink, Apache-2.0) para la capa de tinta de baja latencia, **ML Kit Digital Ink Recognition**
   (Google) para leer la escritura a mano y **OkHttp** (Apache-2.0) para hablar con el servidor WebDAV.

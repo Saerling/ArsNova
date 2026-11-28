@@ -398,14 +398,21 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                             if (t.isBlank()) android.widget.Toast.makeText(ctx, "No se reconoció texto (la primera vez se descarga el modelo, ~20 MB)", android.widget.Toast.LENGTH_LONG).show()
                             else view.replaceSelectionWithText(t)
                         } }, enabled = !converting) { Icon(ArsIcons.Text, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("A texto") }
-                        TextButton({
-                            val key = com.arsnova.Secreto.leer(prefs, "aiKey")
-                            if (key.isNullOrBlank()) android.widget.Toast.makeText(ctx, "Para convertir escritura a fórmula hace falta una clave de Gemini (gratis) o de Claude: ponla en Ajustes o en la Vista LaTeX", android.widget.Toast.LENGTH_LONG).show()
-                            else { converting = true; scope.launch {
+                        // A fórmula: modelo en el dispositivo (port del de AbelNotes), sin internet ni clave
+                        TextButton({ converting = true; scope.launch {
+                            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { com.arsnova.ink.MathInk.get(ctx)?.recognizeStrokes(view.selectedStrokes()) }.getOrNull() }
+                            converting = false
+                            if (r == null || r.latex.isBlank()) android.widget.Toast.makeText(ctx, "No se pudo leer la fórmula" + (com.arsnova.ink.MathInk.error?.let { " ($it)" } ?: ""), android.widget.Toast.LENGTH_LONG).show()
+                            else { view.replaceSelectionWithFormula(r.latex)
+                                if (r.confidence < 0.5f) android.widget.Toast.makeText(ctx, "Revisa la fórmula: no estoy seguro. Tócala con el texto para corregirla, o deshaz para recuperar la tinta", android.widget.Toast.LENGTH_LONG).show() }
+                        } }, enabled = !converting) { Icon(ArsIcons.Sigma, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("A fórmula") }
+                        if (!com.arsnova.Secreto.leer(prefs, "aiKey").isNullOrBlank()) TextButton({
+                            val key = com.arsnova.Secreto.leer(prefs, "aiKey")!!
+                            run { converting = true; scope.launch {
                                 val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Ai.latex(key, view.selectionPng()!!) } }
                                 converting = false
                                 r.onSuccess { view.replaceSelectionWithFormula(it) }.onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } } }
-                        }, enabled = !converting) { Icon(ArsIcons.Sigma, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("A fórmula") }
+                        }, enabled = !converting) { Icon(ArsIcons.Sigma, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Con IA") }
                         TextButton(view::deleteSelection) { Icon(ArsIcons.Trash, null, Modifier.size(18.dp), tint = Brand); Spacer(Modifier.width(6.dp)); Text("Eliminar", color = Brand) }
                     }
                 }
