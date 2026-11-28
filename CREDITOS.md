@@ -1,6 +1,6 @@
 # Créditos
 
-ArsNova se distribuye bajo la licencia GPL-3.0 (ver `LICENSE`).
+ArsNova se distribuye bajo la licencia AGPL-3.0 o posterior (ver `LICENSE`). Las piezas tomadas de proyectos GPL-3.0 siguen bajo su licencia y se combinan con la AGPL según la sección 13 de ambas.
 
 - **Mochy Music** — github.com/realidkroo/Mochy-Music (GPL-3.0). De ahí vienen, copiados y adaptados, los archivos de
   `app/src/main/java/com/arsnova/ui/mochy/` (pulsación con rebote, resalte redondeado, inclinación 3D, esquinas
@@ -16,3 +16,7 @@ ArsNova se distribuye bajo la licencia GPL-3.0 (ver `LICENSE`).
 
 El motor de tinta (`ink/Nib.kt`, `ink/Ink.kt`, `ink/InkView.kt`) y los iconos (`ui/ArsIcons.kt`) son código propio.
 StarNote, Notewise, FreeNotes, Notability y similares son solo referencias de funciones: su código es cerrado y no se usa.
+- **AbelNotes** — github.com/abelnotes/abelnotes (AGPL-3.0). Inspiración para la sincronización con WebDAV/Nextcloud
+  con fusión de 3 vías por elemento, la guía del formato de archivo y el papel isométrico. No se copió código.
+- **Jetpack Ink** (androidx.ink, Apache-2.0) para la capa de tinta de baja latencia, **ML Kit Digital Ink Recognition**
+  (Google) para leer la escritura a mano y **OkHttp** (Apache-2.0) para hablar con el servidor WebDAV.

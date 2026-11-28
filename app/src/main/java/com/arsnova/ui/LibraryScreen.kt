@@ -47,6 +47,12 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
     }
     upd?.let { UpdateDialog(it) { upd = null } }
     var items by remember { mutableStateOf(repo.list()) }
+    // sincronización al abrir la biblioteca (Ajustes › Sincronización)
+    LaunchedEffect(Unit) { val p = ctx0.getSharedPreferences("ars", 0); val c = com.arsnova.data.Sync.conf(p)
+        if (c != null && p.getBoolean("davAuto", true)) {
+            val r = withContext(Dispatchers.IO) { runCatching { com.arsnova.data.Sync(ctx0.applicationContext, repo, c).run() } }
+            p.edit().putString("davLast", java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date()) + " · " + r.fold({ it.toString() }, { "Error: " + (it.message ?: it.javaClass.simpleName) })).apply()
+            r.getOrNull()?.let { if (it.toString() != "Todo al día") items = repo.list() } } }
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<NotebookMeta?>(null) }
     var renaming by remember { mutableStateOf<NotebookMeta?>(null) }
@@ -168,7 +174,7 @@ internal fun NotebookCard(repo: Repo, m: NotebookMeta, modifier: Modifier) {
 private val PaperColors = listOf(0xFFFFFFFF, 0xFFF3F2EE, 0xFFFBF3E2, 0xFFE4E4E6, 0xFF1C1C1E).map { it.toInt() }
 private val TemplateCats get() = listOf(
     "Base" to listOf(Template.BLANK to "En blanco", Template.LINED_N to "Línea estrecha", Template.LINED to "Línea", Template.LINED_W to "Línea ancha",
-        Template.GRID_S to "Mini cuadro", Template.GRID to "Cuadro", Template.GRID_L to "Cuadro grande", Template.DOTS to "Puntos"),
+        Template.GRID_S to "Mini cuadro", Template.GRID to "Cuadro", Template.GRID_L to "Cuadro grande", Template.DOTS to "Puntos", Template.ISO to "Isométrica"),
     "Estudio" to listOf(Template.CORNELL to "Cornell", Template.MARGIN to "Con margen", Template.HANDWRITING to "Caligrafía") +
         (if (com.arsnova.fx.Fx.on("hexpattern")) listOf(Template.HEX to "Hexagonal") else emptyList()) + (if (com.arsnova.fx.Fx.on("graphpaper")) listOf(Template.MM to "Milimetrado") else emptyList()),
     "Plan" to listOf(Template.TODO to "Tareas", Template.WEEKLY to "Semanal"),

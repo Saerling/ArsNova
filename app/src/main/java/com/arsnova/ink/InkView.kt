@@ -97,6 +97,26 @@ class InkView(context: Context) : View(context) {
     private var animating = false
     private var predN = 0
 
+    /**
+     * Capa de baja latencia (Jetpack Ink, androidx.ink): pinta el trazo en curso en el front buffer, pegado al lápiz.
+     * Solo dibuja la tinta "húmeda": al soltar, el trazo se guarda y se pinta con el motor propio, y la capa lo retira.
+     * Si el trazo se convierte en figura, pasa a borrador o se cancela, la capa se descarta y sigue el motor propio.
+     */
+    var wet: androidx.ink.authoring.InProgressStrokesView? = null
+        set(v) { if (field === v) return; dropWet(); field?.clearFinishedStrokesListeners(); field = v
+            v?.addFinishedStrokesListener(object : androidx.ink.authoring.InProgressStrokesFinishedListener {
+                override fun onStrokesFinished(strokes: Map<androidx.ink.authoring.InProgressStrokeId, androidx.ink.strokes.Stroke>) {
+                    // se retira dos cuadros después, cuando el trazo seco ya está pintado debajo: sin parpadeo
+                    val ids = strokes.keys.toSet(); postOnAnimation { postOnAnimation { runCatching { v.removeFinishedStrokes(ids) } } } } }) }
+    private var wetId: androidx.ink.authoring.InProgressStrokeId? = null
+    /** Estilos que la capa sabe imitar: bolígrafo y pluma (con presión), monolínea y rotulador (grosor fijo). */
+    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !curHl && !snapped && !shaping && stabilize < 0.5f && curStyle in WET_STYLES
+    private fun wetBrush(): androidx.ink.brush.Brush {
+        val fam = if (curStyle == 4 || curStyle == 5) androidx.ink.brush.StockBrushes.marker() else androidx.ink.brush.StockBrushes.pressurePen()
+        return androidx.ink.brush.Brush.createWithColorIntArgb(fam, color, (penWidth * scale).coerceAtLeast(1f), 0.1f)
+    }
+    private fun dropWet() { val id = wetId ?: return; wetId = null; runCatching { wet?.cancelStroke(id) }; invalidate() }
+
     private sealed class Op {
         var pg: Page? = null
         class Add(val s: Stroke) : Op()
@@ -162,7 +182,7 @@ class InkView(context: Context) : View(context) {
             val fit = Shapes.fit(cur, curN)
             // no se parece a ninguna figura (letra, garabato): se deja como está y se puede seguir escribiendo
             if (fit != null && fit.kind == Shapes.NONE) return@Runnable
-            snapped = true; sx0 = cur[0]; sy0 = cur[1]; predN = 0; snapClosed = fit?.closed == true
+            dropWet(); snapped = true; sx0 = cur[0]; sy0 = cur[1]; predN = 0; snapClosed = fit?.closed == true
             if (fit != null) { val sh = fit.pts
                 var avg = 0f; var i = 2; while (i < curN) { avg += cur[i]; i += 3 }; avg /= (curN / 3)
                 curN = 0; var j = 0; while (j < sh.size) { add(sh[j], sh[j + 1], avg); j += 2 }; shapeLocked = true
@@ -281,7 +301,7 @@ class InkView(context: Context) : View(context) {
     private var downSX = 0f; private var downSY = 0f
     private val holdToErase = Runnable {
         if (holdErase && mode == Mode.DRAW && isStylus && !snapped && curStyle != 11 && page != null) {
-            removeCallbacks(snap); curN = 0; predN = 0; mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = downSX; ey = downSY
+            dropWet(); removeCallbacks(snap); curN = 0; predN = 0; mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = downSX; ey = downSY
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); val q = toPage(ex, ey); eraseAt(q[0], q[1]); invalidate()
         }
     }
@@ -505,7 +525,7 @@ class InkView(context: Context) : View(context) {
             knob.style = Paint.Style.STROKE; knob.color = dash.color; c.drawCircle(selBounds.centerX(), ry, dp(8f) / scale / k, knob)
             c.restore()
         }
-        if (mode == Mode.DRAW && curN > 0) { val tl = curTilt()
+        if (mode == Mode.DRAW && curN > 0 && wetId == null) { val tl = curTilt()
             if (shaping && shapeFill != 0 && shape >= 3 && curN >= 9) { livePaint.color = shapeFill; liveFill.rewind(); liveFill.moveTo(cur[0], cur[1]); var i = 3; while (i < curN) { liveFill.lineTo(cur[i], cur[i + 1]); i += 3 }; liveFill.close(); c.drawPath(liveFill, livePaint) }
             Ink.drawLive(c, cur, curN + predN, if (curHl) hlWidth else if (curStyle == 11) (if (tapeMode == 2) rectH else tapeWidth) else Ink.tiltWidth(penWidth, curStyle, tl), curStyle,
                 if (curHl) hlColor(color) else Ink.tiltColor(color, curStyle, tl), tapePattern, if (snapped || shaping || tl > 0f) null else live) }
@@ -570,7 +590,7 @@ class InkView(context: Context) : View(context) {
             MotionEvent.ACTION_POINTER_UP -> {
                 if (mode == Mode.NAV) navReset(e, e.actionIndex)
                 // el sistema avisa (FLAG_CANCELED) cuando decide que ese contacto era la palma: lo dibujado con él se descarta
-                else if (e.getPointerId(e.actionIndex) == pid) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(); mode = Mode.NONE }
+                else if (e.getPointerId(e.actionIndex) == pid) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(e); mode = Mode.NONE }
             }
             MotionEvent.ACTION_UP -> {
                 if (mode == Mode.NAV) {
@@ -578,7 +598,7 @@ class InkView(context: Context) : View(context) {
                     endNav(!tap)
                     if (tap && maxPointers == 2 && canUndo()) { undo(); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                     else if (tap && maxPointers == 3 && redos().isNotEmpty()) { redo(); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-                } else if (mode != Mode.NONE) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw() }
+                } else if (mode != Mode.NONE) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(e) }
                 mode = Mode.NONE; invalidate()
             }
             MotionEvent.ACTION_CANCEL -> { if (mode == Mode.NAV) endNav(false) else cancelDraw(); mode = Mode.NONE }
@@ -602,6 +622,7 @@ class InkView(context: Context) : View(context) {
                 euroX.reset(); euroY.reset(); euroX.filter(x, 0.004f); euroY.filter(y, 0.004f); euroT = e.eventTime
                 rawX = x; rawY = y; rawP = pressure(e.getPressure(i)); add(x, y, rawP); sigX = sx; sigY = sy; postSnap(); onInking(true)
                 downSX = sx; downSY = sy; removeCallbacks(holdToErase); if (isStylus && holdErase && !eraserBtn) postDelayed(holdToErase, 480)
+                if (wetOk()) wetId = runCatching { wet!!.startStroke(e, pid, wetBrush()) }.getOrNull()
             }
             Tool.ERASER -> { mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = sx; ey = sy; eraseAt(x, y); onInking(true) }
             Tool.TAPE -> { val hitT = tapeAt(x, y)
@@ -630,7 +651,9 @@ class InkView(context: Context) : View(context) {
             // inclinación: 0 = lápiz vertical. Al escribir normal se lleva a ~35-50°, así que solo cuenta cuando se tumba de verdad (sombrear)
             val tl = e.getAxisValue(MotionEvent.AXIS_TILT, i); tiltSum += ((tl - 0.95f) / 0.4f).coerceIn(0f, 1f); tiltN++ }
         predN = 0
-        if (mode == Mode.DRAW && !snapped && curN >= 3) predictor?.predict()?.let { pe ->
+        val pred = if (mode == Mode.DRAW && !snapped && curN >= 3) predictor?.predict() else null
+        wetId?.let { id -> if (snapped || mode != Mode.DRAW) dropWet() else if (runCatching { wet!!.addToStroke(e, pid, id, pred) }.isFailure) dropWet() }
+        pred?.let { pe ->
             val pi = pe.findPointerIndex(pid).coerceAtLeast(0)
             val q = toPage(pe.getX(pi), pe.getY(pi))
             if (curN + 3 > cur.size) cur = cur.copyOf(cur.size * 2)
@@ -752,8 +775,9 @@ class InkView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun endDraw() {
+    private fun endDraw(e: MotionEvent? = null) {
         removeCallbacks(holdToErase); removeCallbacks(snap); predN = 0; onInking(false)
+        wetId?.let { id -> wetId = null; if (e == null || runCatching { wet!!.finishStroke(e, pid, id) }.isFailure) runCatching { wet?.cancelStroke(id) } }
         val p = page ?: return
         when (mode) {
             Mode.DRAW -> if (curN >= 3 && !(curStyle == 11 && (curN <= 3 || (!tapeFree && hypot(cur[curN - 3] - cur[0], cur[curN - 2] - cur[1]) * scale < dp(6f))))) {
@@ -864,7 +888,7 @@ class InkView(context: Context) : View(context) {
     fun tapeCount() = page?.strokes?.count { it.style == 11 } ?: 0
 
     private fun cancelDraw() {
-        removeCallbacks(holdToErase); removeCallbacks(snap); onInking(false)
+        dropWet(); removeCallbacks(holdToErase); removeCallbacks(snap); onInking(false)
         if (mode == Mode.ERASE) commitErase()
         curN = 0; predN = 0; lasso.reset(); selDx = 0f; selDy = 0f; selF = 1f; resizing = false; rotating = false; selA = 0f; ex = -1f; invalidate()
     }
@@ -926,7 +950,7 @@ class InkView(context: Context) : View(context) {
         mode = Mode.NONE; postInvalidateOnAnimation()
     }
 
-    companion object { const val DESK = 0xFFE9E5DC.toInt()
+    companion object { private val WET_STYLES = setOf(0, 1, 4, 5); const val DESK = 0xFFE9E5DC.toInt()
         /** MotionEvent.FLAG_CANCELED (API 33). */
         private const val FLAG_CANCELED = 0x20 }
 }

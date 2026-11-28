@@ -228,6 +228,10 @@ object Ink {
             Template.HEX -> { val r = sp(34f); val w = Math.sqrt(3.0).toFloat() * r; var fila = 0; var y = 0f; val path = android.graphics.Path(); rule.style = Paint.Style.STROKE
                 while (y < PAGE_H + r) { var x = if (fila % 2 == 0) 0f else w / 2; while (x < PAGE_W + w) { path.reset(); for (i in 0..5) { val a = Math.toRadians((60 * i - 30).toDouble()); val px = x + r * Math.cos(a).toFloat(); val py = y + r * Math.sin(a).toFloat(); if (i == 0) path.moveTo(px, py) else path.lineTo(px, py) }; path.close(); c.drawPath(path, rule); x += w }; y += r * 1.5f; fila++ }
                 rule.style = Paint.Style.FILL }
+            // Isométrica (idea de AbelNotes): verticales y diagonales a ±30°, para dibujo técnico y estructuras en 3D
+            Template.ISO -> { val st = sp(48f); val dx = st * 0.8660254f; val span = PAGE_W * 0.57735026f
+                var x = 0f; while (x <= PAGE_W) { c.drawLine(x, 0f, x, PAGE_H, rule); x += dx }
+                var k = -span; while (k <= PAGE_H + span) { c.drawLine(0f, k, PAGE_W, k + span, rule); c.drawLine(0f, k + span, PAGE_W, k, rule); k += st } }
             Template.MM -> { val st = sp(10f); var i = 0; var x = 0f; while (x <= PAGE_W) { c.drawLine(x, 0f, x, PAGE_H, if (i % 5 == 0) rule else dash); x += st; i++ }; i = 0; var y = 0f; while (y <= PAGE_H) { c.drawLine(0f, y, PAGE_W, y, if (i % 5 == 0) rule else dash); y += st; i++ } }
         }
         // Biblioteca de animaciones: Fine Grain (opensourceui) — grano de papel en todas las hojas.

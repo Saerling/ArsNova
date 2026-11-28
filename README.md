@@ -14,7 +14,7 @@
   <a href="https://github.com/Saerling/ArsNova/releases/latest"><img src="https://img.shields.io/github/v/release/Saerling/ArsNova?style=for-the-badge&label=versi%C3%B3n&color=0E0E10" alt="Última versión"></a>
   <a href="https://github.com/Saerling/ArsNova/releases"><img src="https://img.shields.io/github/downloads/Saerling/ArsNova/total?style=for-the-badge&label=descargas&color=0E0E10" alt="Descargas"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-0E0E10?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-0E0E10?style=for-the-badge" alt="GPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-AGPL--3.0-0E0E10?style=for-the-badge" alt="AGPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -95,4 +95,4 @@ Diseño basado en [Mochy Music](https://github.com/realidkroo/Mochy-Music) y Bit
 
 ## Licencia
 
-[GPL-3.0](LICENSE).
+[AGPL-3.0](LICENSE). El código de Mochy y BitChord (GPL-3.0) se combina con ella según la sección 13 de ambas licencias.

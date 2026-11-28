@@ -7,7 +7,10 @@ Motor propio en `app/src/main/java/com/arsnova/ink`:
 - `InkView.kt`: entrada (puntos históricos, predicción `androidx.input:motionprediction`, `requestUnbufferedDispatch`, rechazo de palma, `FLAG_CANCELED`), cachés en bitmap por página, repintado de la zona sucia, deshacer/rehacer.
 - `Shapes.kt`: reconocimiento al mantener el lápiz (elipse/círculo, rectángulo/cuadrado, triángulo, polígonos 5-8, flecha, línea quebrada, curva) y regla de 15°.
 
-## Por qué no se migró aún a androidx.ink
+## Capa de baja latencia (ya integrada, opcional)
+Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (androidx.ink 1.0.0) va encima de `InkView` dentro del mismo `FrameLayout` y recibe los mismos `MotionEvent` que el motor propio (con la predicción). Solo pinta la tinta húmeda de bolígrafo y pluma (`StockBrushes.pressurePen`) y de monolínea y rotulador (`marker`); al soltar, el trazo se guarda en nuestro formato y la capa lo retira dos cuadros después. Si el trazo se endereza a figura, pasa a borrador, es la palma o el estabilizador está alto, la capa se descarta y sigue el motor propio. Falta medir en la tablet con vídeo a 240 fps.
+
+## Por qué no se migró del todo a androidx.ink
 `androidx.ink` 1.0.0 es estable (dic. 2025) y la rama 1.1.0-alpha añade pinceles programables, serialización de mallas y arreglos de inclinación. Aporta `InProgressStrokesView` (front buffer de baja latencia) y geometría para borrador y lazo. No se adopta todavía porque:
 1. Formato: guarda `StrokeInputBatch` + `BrushFamily`; las notas actuales (puntos x, y, presión en base64 + estilo) habría que convertirlas al abrir, y los estilos propios (cinta, acuarela, discontinua, caligrafía de plumilla) no tienen equivalente directo.
 2. Riesgo: cambiaría a la vez el dibujo en vivo, el borrador, el lazo, el deshacer y la exportación; no se puede medir latencia ni el M-Pencil sin la tablet.

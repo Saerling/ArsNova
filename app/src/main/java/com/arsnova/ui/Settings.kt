@@ -78,6 +78,8 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
             item {
                 Header("Lápiz"); Group {
                 Toggle("Solo lápiz", "Rechazo de palma: el dedo solo mueve y hace zoom", stylus) { stylus = it; p.edit().putBoolean("stylusOnly", it).apply() }
+                var lowLat by remember { mutableStateOf(p.getBoolean("lowLatency", false)) }
+                Toggle("Tinta de baja latencia (experimental)", "Jetpack Ink pinta el trazo en curso pegado al lápiz (bolígrafo, pluma, monolínea y rotulador). Se aplica al abrir un cuaderno", lowLat) { lowLat = it; p.edit().putBoolean("lowLatency", it).apply() }
                 Toggle("Gestos con los dedos", "Toque con dos dedos para deshacer, con tres para rehacer", gestures) { gestures = it; p.edit().putBoolean("tapGestures", it).apply() }
                 Choice("Presión del lápiz", listOf("Suave", "Normal", "Firme"), press) { press = it; p.edit().putInt("press", it).apply() }
                 Choice("Doble toque del lápiz", listOf("Rueda", "Borrador", "Deshacer", "Lazo", "Nada"), tapAction) { tapAction = it; p.edit().putInt("tapAction", it).apply() }
@@ -128,6 +130,28 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                     modifier = Modifier.clickable(enabled = busy == null) { save.launch("ArsNova-copia.zip") })
                 ListItem({ Text("Restaurar una copia") }, supportingContent = { Text("Añade los cuadernos de un .zip exportado antes") },
                     modifier = Modifier.clickable(enabled = busy == null) { open.launch(arrayOf("application/zip", "application/octet-stream")) }) } }
+            item {
+                Header("Sincronización (WebDAV / Nextcloud)"); Group {
+                var url by remember { mutableStateOf(p.getString("davUrl", "")!!) }
+                var user by remember { mutableStateOf(p.getString("davUser", "")!!) }
+                var pass by remember { mutableStateOf(com.arsnova.Secreto.leer(p, "davPass") ?: "") }
+                var davAuto by remember { mutableStateOf(p.getBoolean("davAuto", true)) }
+                var last by remember { mutableStateOf(p.getString("davLast", "")!!) }
+                var syncing by remember { mutableStateOf(false) }
+                OutlinedTextField(url, { url = it; p.edit().putString("davUrl", it.trim()).apply() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Dirección WebDAV") }, singleLine = true,
+                    supportingText = { Text("Nextcloud: https://tu-servidor/remote.php/dav/files/USUARIO/ · se crea la carpeta ArsNova") })
+                OutlinedTextField(user, { user = it; p.edit().putString("davUser", it.trim()).apply() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Usuario") }, singleLine = true)
+                OutlinedTextField(pass, { pass = it; com.arsnova.Secreto.poner(p.edit(), "davPass", it).apply() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Contraseña de aplicación") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), supportingText = { Text("Se guarda cifrada solo en este dispositivo") })
+                Toggle("Sincronizar al abrir", "Al entrar a la biblioteca se suben y bajan los cambios", davAuto) { davAuto = it; p.edit().putBoolean("davAuto", it).apply() }
+                ListItem({ Text("Sincronizar ahora") }, supportingContent = { Text(if (syncing) "Sincronizando…" else last.ifBlank { "Fusiona por trazo: puedes escribir en dos dispositivos sin perder nada" }) },
+                    trailingContent = { if (syncing) CircularProgressIndicator(Modifier.size(20.dp)) },
+                    modifier = Modifier.clickable(enabled = !syncing) { val c = com.arsnova.data.Sync.conf(p)
+                        if (c == null) { android.widget.Toast.makeText(ctx, "Escribe la dirección y el usuario", android.widget.Toast.LENGTH_SHORT).show(); return@clickable }
+                        syncing = true; scope.launch {
+                            last = withContext(Dispatchers.IO) { runCatching { com.arsnova.data.Sync(ctx.applicationContext, com.arsnova.data.Repo(ctx.applicationContext), c).run().toString() }.getOrElse { "Error: " + (it.message ?: it.javaClass.simpleName) } }
+                                .let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date()) + " · " + it }
+                            p.edit().putString("davLast", last).apply(); syncing = false } }) } }
             item {
                 Header("Actualizaciones"); Group {
                 Toggle("Buscar al abrir", "Avisa cuando hay una versión nueva en GitHub", auto) { auto = it; p.edit().putBoolean("autoUpdate", it).apply() }

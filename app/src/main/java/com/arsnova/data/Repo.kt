@@ -88,6 +88,9 @@ class Repo(private val ctx: Context) {
         io.execute { try { write(snap, thumb) } catch (e: Throwable) { onSaveError?.invoke(e) } }
     }
 
+    /** Escribe un cuaderno tal cual llega (sincronización), sin cambiar su fecha, en el mismo hilo que los guardados. */
+    fun put(nb: Notebook, thumb: Bitmap?) { io.submit { write(nb, thumb) }.get() }
+
     /** Espera a que terminen los guardados pendientes (al salir de la app o en pruebas). */
     fun flush(ms: Long = 4000) { runCatching { io.submit {}.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } }
 
@@ -129,7 +132,7 @@ class Repo(private val ctx: Context) {
     }
 
     private fun meta(nb: Notebook) = NotebookMeta(nb.id, nb.title, nb.cover, nb.updated, nb.pages.size,
-        nb.pages.joinToString(" ") { p -> p.ocr + " " + p.items.joinToString(" ") { it.text } }.take(6000), nb.pattern, nb.folder)
+        nb.pages.joinToString(" ") { p -> p.ocr + " " + p.items.joinToString(" ") { it.text } + " " + p.tex }.take(6000), nb.pattern, nb.folder)
 
     /**
      * Guardado atómico: se escribe a un temporal, se fuerza a disco (fsync) y solo entonces sustituye al archivo

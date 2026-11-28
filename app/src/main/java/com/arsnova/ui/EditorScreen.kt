@@ -56,6 +56,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     var dirty by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val view = remember { InkView(ctx) }
+    // Tinta de baja latencia (Ajustes): la capa de Jetpack Ink va encima del lienzo y solo pinta el trazo en curso
+    val wetView = remember { if (prefs.getBoolean("lowLatency", false)) runCatching { androidx.ink.authoring.InProgressStrokesView(ctx) }.getOrNull() else null }
+    DisposableEffect(wetView) { view.wet = wetView; onDispose { view.wet = null } }
     var editing by remember { mutableStateOf<Pair<Item, Boolean>?>(null) }
     val scope = rememberCoroutineScope()
     val pickImg = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -293,7 +296,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         SideEffect { if (view.topInset != topPx) { view.topInset = topPx; view.fit() } }
         val topPad = pad.calculateTopPadding()
         Box(Modifier.fillMaxSize().onSizeChanged { boxW = it.width.toFloat(); boxH = it.height.toFloat() }) {
-            AndroidView({ view }, Modifier.fillMaxSize())
+            AndroidView({ c -> android.widget.FrameLayout(c).apply {
+                (view.parent as? android.view.ViewGroup)?.removeView(view); addView(view)
+                wetView?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.isClickable = false; w.isFocusable = false; addView(w) } } }, Modifier.fillMaxSize())
             if (pages) PageGrid(nb, pageIdx, { view.scrollToPage(it); pages = false }, { nb.pages.add(nb.pages.last().next()); view.pagesChanged(); view.scrollToPage(nb.pages.size - 1); dirty++; pages = false }) { pages = false }
             editing?.takeIf { it.first.kind == 2 }?.let { (item, isNew) ->
                 FormulaDialog(item.text, { editing = null }) { t -> view.commitText(item, t, isNew); view.refresh(); dirty++; editing = null } }
