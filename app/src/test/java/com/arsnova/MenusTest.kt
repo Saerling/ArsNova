@@ -152,6 +152,13 @@ class MenusTest {
         done("menus-library")
     }
 
+    /** Pantalla principal: pestañas Inicio y Entrenar. */
+    @Test fun pestanas() {
+        val (r, _) = repo(); rule.setContent { ArsTheme(2) { com.arsnova.ui.Inicio(r, {}) {} } }; rule.waitForIdle(); shot("inicio")
+        tap("Entrenar"); rule.waitForIdle(); has("Junta muestras"); has("Cargar modelos"); shot("entrenar")
+        tap("Inicio"); rule.waitForIdle(); has("Nueva nota")
+    }
+
     /** La vista LaTeX tapa la barra del editor (antes la barra se pintaba encima de su cabecera). */
     @Test fun latexView() {
         val (r, id) = repo(); rule.setContent { ArsTheme(2) { EditorScreen(r, id) {} } }; rule.waitForIdle()

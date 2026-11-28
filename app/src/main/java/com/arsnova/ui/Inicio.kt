@@ -35,15 +35,15 @@ fun Inicio(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) {
                 if (t == 0) LibraryScreen(repo, onSettings, onOpen) else EntrenarScreen() }
         }
         Row(Modifier.fillMaxWidth().background(Ars.Card).navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-            Pestaña("Inicio", ArsIcons.Grid, tab == 0) { tab = 0 }
+            Pestana("Inicio", ArsIcons.Grid, tab == 0) { tab = 0 }
             Spacer(Modifier.width(24.dp))
-            Pestaña("Entrenar", ArsIcons.Sparkle, tab == 1) { tab = 1 }
+            Pestana("Entrenar", ArsIcons.Sparkle, tab == 1) { tab = 1 }
         }
     }
 }
 
 @Composable
-private fun Pestaña(label: String, icon: ImageVector, sel: Boolean, onClick: () -> Unit) {
+private fun Pestana(label: String, icon: ImageVector, sel: Boolean, onClick: () -> Unit) {
     val c = if (sel) Ars.Text else Ars.Muted
     Column(Modifier.widthIn(min = 96.dp).clip(squircle(14)).clickable(onClick = onClick).semantics { role = Role.Tab; selected = sel }.padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {

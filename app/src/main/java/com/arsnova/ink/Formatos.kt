@@ -40,11 +40,11 @@ object Formatos {
     }
 
     // ---------------- listas ----------------
-    private val VIÑETA = Regex("""^\s*([-–•·*]|\\textasciitilde\{\})\s*(.*)$""")
+    private val VINETA = Regex("""^\s*([-–•·*]|\\textasciitilde\{\})\s*(.*)$""")
     private val NUMERO = Regex("""^\s*(\d{1,2}|[a-z])\s*[.)]\s+(.*)$""")
     /** (0 = viñetas, 1 = numerada, texto sin la marca) si el renglón es un punto de lista. */
     fun item(line: String): Pair<Int, String>? =
-        VIÑETA.find(line)?.let { 0 to it.groupValues[2] } ?: NUMERO.find(line)?.let { 1 to it.groupValues[2] }
+        VINETA.find(line)?.let { 0 to it.groupValues[2] } ?: NUMERO.find(line)?.let { 1 to it.groupValues[2] }
 
     /** Junta los puntos de lista seguidos en su entorno. */
     fun listas(lines: List<String>, bullet: List<Boolean>): List<String> {
