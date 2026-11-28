@@ -66,12 +66,20 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
     var moving by remember { mutableStateOf<NotebookMeta?>(null) }
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { importing = true; scope.launch {
-            val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "PDF"
-            val id = runCatching { withContext(Dispatchers.IO) { repo.importPdf(uri, name, CoverColors[2]) } }.getOrNull()
+    // PDF o notas de StarNote (.note), una o varias a la vez: se distinguen por los primeros bytes
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) { importing = true; scope.launch {
+            var last: String? = null; var ok = 0; var frases = 0; var fallos = 0
+            for (uri in uris) { val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Nota"
+                val id = runCatching { withContext(Dispatchers.IO) {
+                    val head = ctx.contentResolver.openInputStream(uri)!!.use { ByteArray(4).also { b -> it.read(b) } }
+                    if (com.arsnova.data.StarNote.esNote(head)) ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; it.first }
+                    else repo.importPdf(uri, name, CoverColors[2]) } }.getOrNull()
+                if (id != null) { ok++; last = id } else fallos++ }
             importing = false
-            if (id != null) onOpen(id) else android.widget.Toast.makeText(ctx, "No se pudo abrir el PDF", android.widget.Toast.LENGTH_SHORT).show()
+            if (uris.size == 1 && last != null && frases == 0) onOpen(last!!)
+            else android.widget.Toast.makeText(ctx, buildString { append("Importados: $ok"); if (fallos > 0) append(" · no se pudieron abrir: $fallos")
+                if (frases > 0) append(" · $frases frases para revisar en Entrenar › Texto") }, android.widget.Toast.LENGTH_LONG).show()
         } }
     }
 
@@ -79,7 +87,7 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
         containerColor = Color.Transparent,
         floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = { Pill(Modifier.navigationBarsPadding()) {
-            IconButton({ pick.launch(arrayOf("application/pdf")) }) { Icon(ArsIcons.Import, "Importar PDF") }
+            IconButton({ pick.launch(arrayOf("application/pdf", "application/zip", "application/octet-stream", "*/*")) }) { Icon(ArsIcons.Import, "Importar PDF o StarNote") }
             Button({ creating = true }, Modifier.padding(vertical = 5.dp).padding(end = 2.dp)) { Icon(ArsIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nueva nota") }
         } },
     ) { pad ->

@@ -41,6 +41,7 @@ fun EntrenarScreen() {
         "formulas" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; DictadoScreen { sub = ""; tick++ }; return }
         "texto" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; TextoScreen { sub = ""; tick++ }; return }
         "figuras" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; FigurasScreen { sub = ""; tick++ }; return }
+        "starnote" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; RevisarStarNote { sub = ""; tick++ }; return }
         "embellecer" -> { androidx.activity.compose.BackHandler { sub = "" }; EmbellecerScreen { sub = "" }; return }
     }
     val p = remember { ctx.getSharedPreferences("ars", 0) }
@@ -94,6 +95,8 @@ fun EntrenarScreen() {
                     if (key == "texto") Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { ownText = !ownText; p.edit().putBoolean("ownText", ownText).apply() }) {
                         Text("Usar el lector propio (sin Google)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         Switch(ownText, { ownText = it; p.edit().putBoolean("ownText", it).apply() }) }
+                    if (key == "texto") { val pend = remember(tick) { Muestras.cuantasPendientes(ctx) }
+                        if (pend > 0) OutlinedButton({ sub = "starnote" }, Modifier.fillMaxWidth()) { Text("Revisar $pend frases de StarNote") } }
                     if (key == "decisor") Text("Cómo: abre un cuaderno › ⋮ › Vista LaTeX › Convertir esta página › Revisar.", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     else Button({ sub = key }, Modifier.fillMaxWidth()) { Text("Juntar muestras") }
                 }

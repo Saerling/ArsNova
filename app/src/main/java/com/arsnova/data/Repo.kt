@@ -111,6 +111,13 @@ class Repo(private val ctx: Context) {
     }
 
     /** Importa un PDF: cada página se rasteriza como fondo anotable. Llamar fuera del hilo UI. */
+    /** Nota de StarNote (.note): cuaderno nuevo + frases reconocidas que quedan pendientes de revisar para entrenar. */
+    fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Pair<String, Int> {
+        val r = StarNote.leer(inp, title); r.nb.cover = cover
+        write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
+        return r.nb.id to r.pendientes.size
+    }
+
     fun importPdf(uri: android.net.Uri, title: String, cover: Int): String {
         val id = UUID.randomUUID().toString(); val pages = mutableListOf<Page>()
         ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
