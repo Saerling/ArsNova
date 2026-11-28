@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 }, label = "screen") { sc ->
                     when {
                         sc == "s" -> { BackHandler { settings = false }; com.arsnova.ui.SettingsScreen(theme, { theme = it; prefs.edit().putInt("theme", it).apply() }) { settings = false } }
-                        sc == "l" -> LibraryScreen(repo, { settings = true }) { open = it }
+                        sc == "l" -> com.arsnova.ui.Inicio(repo, { settings = true }) { open = it }
                         else -> { BackHandler { open = null }; EditorScreen(repo, sc.substring(2)) { open = null } }
                     }
                 }
