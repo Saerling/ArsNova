@@ -504,26 +504,38 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                     onEdit = { editBar = true }, all = wheelAll, onAll = { wheelAll = it; prefs.edit().putBoolean("wheelAll", it).apply() }) { wheelAt = null } } }
             if (latexView) {
                 val pg = nb.pages[pageIdx.coerceIn(0, nb.pages.size - 1)]
-                var tex by remember(pg) { mutableStateOf(pg.tex) }
+                // formato y datos del documento, guardados por cuaderno; el autor se recuerda de un cuaderno a otro
+                val P = com.arsnova.ink.Plantillas
+                var datos by remember { mutableStateOf(runCatching { kotlinx.serialization.json.Json.decodeFromString<com.arsnova.ink.Plantillas.Datos>(prefs.getString("doc_${nb.id}", "")!!) }
+                    .getOrElse { com.arsnova.ink.Plantillas.Datos(titulo = nb.title, autor = prefs.getString("docAutor", "")!!) }) }
+                var estilo by remember { mutableStateOf(runCatching { com.arsnova.ink.Plantillas.Estilo.valueOf(datos.estilo) }.getOrDefault(com.arsnova.ink.Plantillas.Estilo.ARTICULO)) }
+                fun guardarDatos(d: com.arsnova.ink.Plantillas.Datos) { datos = d; prefs.edit().putString("doc_${nb.id}", kotlinx.serialization.json.Json.encodeToString(com.arsnova.ink.Plantillas.Datos.serializer(), d)).putString("docAutor", d.autor).apply() }
+                // como un proyecto nuevo de Overleaf: si la página aún no tiene LaTeX, arranca con el documento base
+                var tex by remember(pg) { mutableStateOf(pg.tex.ifBlank { P.documento(estilo, datos, "") }) }
+                fun armar(cuerpo: String) = P.documento(estilo, datos, cuerpo)
+                fun poner(t: String) { tex = t; pg.tex = t; dirty++ }
                 val sheet = remember(pg) { InkR.render(pg, 0.7f).asImageBitmap() }
-                var hasKey by remember { mutableStateOf(!com.arsnova.Secreto.leer(prefs, "aiKey").isNullOrBlank()) }
+                val hasKey = remember { !com.arsnova.Secreto.leer(prefs, "aiKey").isNullOrBlank() }
                 fun convert() {
                     val key = com.arsnova.Secreto.leer(prefs, "aiKey") ?: return
                     texBusy = true; val bmp = InkR.render(pg, 0.85f); scope.launch {
                         val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { val o = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); bmp.recycle(); Ai.latexDoc(key, o.toByteArray()) } }
                         texBusy = false
-                        r.onSuccess { tex = it; pg.tex = it; dirty++ }.onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } }
+                        r.onSuccess { poner(armar(P.cuerpo(it))) }.onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } }
                 }
-                LatexPane(nb.title, sheet, tex, texBusy, hasKey, onKey = { k -> com.arsnova.Secreto.poner(prefs.edit(), "aiKey", k).apply(); hasKey = true; convert() },
-                    onTranscribe = { texBusy = true; scope.launch {
-                        // sin internet: el decisor separa texto, fórmulas y dibujos, y cada parte la lee su reconocedor
-                        val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.arsnova.ink.PageLatex.convert(ctx, pg, nb.title) } }; texBusy = false
-                        r.onSuccess { o -> if (o.text + o.math == 0) android.widget.Toast.makeText(ctx, com.arsnova.ink.Recognizer.error?.let { "Reconocimiento no disponible: $it" } ?: "No encontré texto ni fórmulas en esta página", android.widget.Toast.LENGTH_LONG).show()
-                            else { tex = o.tex; pg.tex = o.tex; dirty++; review = o.groups; android.widget.Toast.makeText(ctx, "${o.text} renglones de texto · ${o.math} fórmulas" + (if (o.drawings > 0) " · ${o.drawings} dibujos" else ""), android.widget.Toast.LENGTH_SHORT).show() } }
-                            .onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } } },
-                    onTex = { tex = it; pg.tex = it; dirty++ }, onConvert = {
-                    if (hasKey) convert()
-                }, onExport = { exportTex(tex) }, onReview = if (review.isNotEmpty()) ({ reviewing = true }) else null) { latexView = false }
+                fun local(pages: List<com.arsnova.data.Page>) { texBusy = true; scope.launch {
+                    // sin internet: el decisor separa texto, fórmulas y dibujos, y cada parte la lee su reconocedor
+                    val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pages.map { com.arsnova.ink.PageLatex.convert(ctx, it, nb.title) } } }; texBusy = false
+                    r.onSuccess { os -> val t = os.sumOf { it.text }; val m = os.sumOf { it.math }; val d = os.sumOf { it.drawings }
+                        if (t + m == 0) android.widget.Toast.makeText(ctx, com.arsnova.ink.Recognizer.error?.let { "Reconocimiento no disponible: $it" } ?: "No encontré texto ni fórmulas", android.widget.Toast.LENGTH_LONG).show()
+                        else { poner(armar(os.joinToString("\n\n") { it.tex.trim() })); review = os.flatMap { it.groups }
+                            android.widget.Toast.makeText(ctx, "$t renglones de texto · $m fórmulas" + (if (d > 0) " · $d dibujos" else ""), android.widget.Toast.LENGTH_SHORT).show() } }
+                        .onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } } }
+                LatexPane(nb.title, sheet, tex, texBusy, hasKey, estilo, datos,
+                    onFormato = { e, d -> guardarDatos(d.copy(estilo = e.name)); estilo = e; poner(P.documento(e, datos, P.cuerpo(tex))) },
+                    onTranscribe = { local(listOf(pg)) }, onWhole = { local(nb.pages.toList()) },
+                    onTex = { poner(it) }, onConvert = { if (hasKey) convert() },
+                    onExport = { exportTex(tex) }, onReview = if (review.isNotEmpty()) ({ reviewing = true }) else null) { latexView = false }
                 if (reviewing) com.arsnova.ui.RevisarDecisor(review) { reviewing = false }
             }
             if (collapsed) {

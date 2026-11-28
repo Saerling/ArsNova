@@ -100,11 +100,16 @@ object PageLatex {
             // un punto o guion pequeño delante del texto es una viñeta
             var isBullet = false
             if (xs.size > 1 && maxOf(xs[0].box.width(), xs[0].box.height()) < 0.5f * u && xs.drop(1).any { it.kind == Router.Kind.TEXT }) { xs = xs.drop(1); isBullet = true }
+            // títulos: un renglón corto solo de texto, escrito más grande que la letra normal
+            // tamaño de letra del renglón: mediana de la altura de sus trazos (los rasgos altos o bajos de una palabra no cuentan)
+            val hMax = median(xs.flatMap { it.strokes }.filter { maxOf(it.bounds.width(), it.bounds.height()) >= 0.25f * u }.map { it.bounds.height() }); val plain = xs.all { it.kind == Router.Kind.TEXT }; val words = xs.joinToString(" ") { it.s }
+            if (plain && !isBullet && words.length <= 70 && hMax >= 1.4f * u && !words.trimEnd().endsWith(".")) { outL += (if (hMax >= 1.8f * u) "\\section{" else "\\subsection{") + words.trim() + "}"; bullet += false; continue }
             outL += if (xs.all { it.kind != Router.Kind.TEXT }) xs.filter { it.kind == Router.Kind.FORMULA }.joinToString(" \\quad ") { it.s }.let { "\\[ $it \\]" }
                 else xs.filter { it.kind != Router.Kind.DRAWING }.joinToString(" ") { if (it.kind == Router.Kind.FORMULA) "\$${it.s}\$" else it.s }
             bullet += isBullet
         }
         val body = Formatos.listas(outL, bullet).joinToString("\n\n")
-        return Out("\\section{${escape(title)}}\n\n$body\n", nt, nm, nd, seen)
+        // solo el cuerpo: el preámbulo y la portada los pone el formato elegido (Plantillas)
+        return Out("$body\n", nt, nm, nd, seen)
     }
 }

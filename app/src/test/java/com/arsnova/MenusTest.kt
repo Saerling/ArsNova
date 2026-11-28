@@ -110,7 +110,7 @@ class MenusTest {
         for ((item, close) in listOf("Añadir página" to null, "Eliminar página" to null, "Plantilla:" to null, "Solo lápiz" to null, "Ajustar a pantalla" to null))
             step("⋮ › $item") { desc("Menú de la nota"); has("Exportar PDF"); tap(item); if (close != null) { tap(close); gone(close) } }
         step("⋮ › Configurar doble toque") { desc("Menú de la nota"); tap("Configurar doble toque"); shot("menu-learn"); tap("Cancelar"); gone("Haz doble toque") }
-        step("⋮ › Vista LaTeX") { desc("Menú de la nota"); tap("Vista LaTeX"); has("Manuscrito"); for (v in listOf("Código", "Vista previa", "Dividida", "Manuscrito")) tap(v); shot("menu-latex"); desc("Volver") }
+        step("⋮ › Vista LaTeX") { desc("Menú de la nota"); tap("Vista LaTeX"); has("Manuscrito"); for (v in listOf("Código", "PDF", "Dividida", "Manuscrito")) tap(v); shot("menu-latex"); desc("Volver") }
         step("Zoom › menú") { tap(" %"); has("Ajustar al ancho"); tap("Bloquear zoom"); tap(" %"); tap("Bloquear zoom"); tap(" %"); tap("Guardar zoom actual"); tap(" %"); shot("menu-zoom"); tap("Ajustar al ancho") }
         step("Buscador de la nota") { desc("Buscar en la nota"); desc("Cerrar") }
         step("Páginas") { tap("/"); shot("menu-pages"); back() }

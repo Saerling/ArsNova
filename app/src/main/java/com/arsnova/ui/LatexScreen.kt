@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,10 +34,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arsnova.ink.Latex
 
+/** Color de la tinta de las fórmulas: el del tema, o negro en la vista PDF. */
+val LocalTexColor = compositionLocalOf<Color?> { null }
+
 /** Una línea de LaTeX dibujada a su tamaño natural (se encoge solo si no cabe). Si no se puede dibujar, se ve el código. */
 @Composable
 fun LatexLine(tex: String, size: Float, center: Boolean = false) {
-    val color = Ars.Text.toArgb(); val d = LocalDensity.current
+    val color = (LocalTexColor.current ?: Ars.Text).toArgb(); val d = LocalDensity.current
     val dr = remember(tex, color, size) { Latex.get(tex, with(d) { size.sp.toPx() }, color) }
     if (dr == null) { Text(tex, fontFamily = FontFamily.Monospace, color = Ars.Muted, style = MaterialTheme.typography.bodySmall); return }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -47,20 +51,21 @@ fun LatexLine(tex: String, size: Float, center: Boolean = false) {
     }
 }
 
-private sealed class Blk { class H(val t: String, val lvl: Int) : Blk(); class M(val tex: String) : Blk(); class P(val t: String) : Blk(); class Li(val t: String) : Blk()
+internal sealed class Blk { class H(val t: String, val lvl: Int) : Blk(); class M(val tex: String) : Blk(); class P(val t: String) : Blk(); class Li(val t: String) : Blk()
     /** Tabla (filas de celdas) y dibujo TikZ (sus órdenes draw). */
     class Tab(val rows: List<List<String>>) : Blk(); class Fig(val cmds: List<String>) : Blk() }
 private val envBlock = Regex("""\\begin\{(tabular|tikzpicture)\}(.*?)\\end\{\1\}""", RegexOption.DOT_MATCHES_ALL)
 private val displayMath = Regex("""\\\[(.+?)\\\]|\$\$(.+?)\$\$|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}(.+?)\\end\{\3\}""", RegexOption.DOT_MATCHES_ALL)
-private val heading = Regex("""\\(title|section\*?|subsection\*?|subsubsection\*?)\{([^}]*)\}""")
-private val inlineMath = Regex("""\$(.+?)\$|\\\((.+?)\\\)""")
+private val heading = Regex("""\\(title|chapter\*?|section\*?|subsection\*?|subsubsection\*?)\{([^}]*)\}""")
+internal val inlineMath = Regex("""\$(.+?)\$|\\\((.+?)\\\)""")
 
 private fun clean(t: String) = t.replace(Regex("""\\(documentclass|usepackage|author|date|label|geometry)(\[[^\]]*\])?\{[^}]*\}"""), "")
     .replace(Regex("""\\(maketitle|noindent|centering|newpage|tableofcontents|bigskip|medskip|smallskip|par)\b"""), "")
     .replace(Regex("""\\(begin|end)\{[a-z*]+\}"""), "").replace(Regex("""\\(textbf|textit|emph|underline|text|textrm)\{([^}]*)\}"""), "$2").replace("\\\\", " ").trim()
 
 /** Lectura sencilla de un documento LaTeX: títulos, párrafos (con matemática en línea), listas y ecuaciones. */
-private fun parse(src: String): List<Blk> {
+internal fun parse(src: String): List<Blk> {
+    val rep = if (src.contains("\\chapter{")) 1 else 0   // en un informe, las secciones van dentro de capítulos
     val s = src.substringAfter("\\begin{document}", src).substringBefore("\\end{document}").replace(Regex("""(?m)(?<!\\)%.*$"""), "")
     val out = ArrayList<Blk>()
     fun text(t: String) {
@@ -70,7 +75,7 @@ private fun parse(src: String): List<Blk> {
             for (line in para.lines()) {
                 val h = heading.find(line)
                 when {
-                    h != null -> { flush(); out += Blk.H(h.groupValues[2], when { h.groupValues[1] == "title" -> 0; h.groupValues[1].startsWith("subsub") -> 3; h.groupValues[1].startsWith("sub") -> 2; else -> 1 }) }
+                    h != null -> { flush(); out += Blk.H(h.groupValues[2], when { h.groupValues[1] == "title" -> 0; h.groupValues[1].startsWith("chapter") -> 1; h.groupValues[1].startsWith("subsub") -> 3 + rep; h.groupValues[1].startsWith("sub") -> 2 + rep; else -> 1 + rep }) }
                     line.trim().startsWith("\\item") -> { flush(); out += Blk.Li(clean(line.trim().removePrefix("\\item"))) }
                     else -> acc.append(line).append(' ')
                 }
@@ -97,7 +102,7 @@ private fun parse(src: String): List<Blk> {
 }
 
 /** Párrafo con matemática en línea: se parte en renglones y cada uno se dibuja como texto + fórmulas. */
-private fun mathLines(p: String): List<String> {
+internal fun mathLines(p: String): List<String> {
     val segs = ArrayList<Pair<Boolean, String>>(); var pos = 0
     for (m in inlineMath.findAll(p)) { if (m.range.first > pos) p.substring(pos, m.range.first).split(' ').filter { it.isNotEmpty() }.forEach { segs += false to it }
         segs += true to (m.groupValues[1] + m.groupValues[2]); pos = m.range.last + 1 }
@@ -131,72 +136,68 @@ fun LatexDoc(tex: String, modifier: Modifier = Modifier) {
     }
 }
 
+
 /**
- * Vista LaTeX de una página, con cambio de vistas como en MathWrite: Manuscrito, Código, Vista previa o Dividida
- * (tu letra a la izquierda; el documento y su código a la derecha).
+ * Vista LaTeX de una página, como Overleaf: el código a la izquierda (con colores y números de línea) y el PDF a la
+ * derecha (hoja blanca con letra de imprenta). Pestañas: Manuscrito (tu letra), Código, PDF y Dividida (código | PDF).
+ * «Formato» organiza el mismo contenido con las reglas de IEEE, APA, informe, artículo o apuntes, y «Datos» llena la portada.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, hasKey: Boolean, onKey: (String) -> Unit, onTranscribe: () -> Unit, onTex: (String) -> Unit, onConvert: () -> Unit, onExport: () -> Unit, onReview: (() -> Unit)? = null, onClose: () -> Unit) {
+fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, hasKey: Boolean, estilo: com.arsnova.ink.Plantillas.Estilo, datos: com.arsnova.ink.Plantillas.Datos,
+              onFormato: (com.arsnova.ink.Plantillas.Estilo, com.arsnova.ink.Plantillas.Datos) -> Unit, onTranscribe: () -> Unit, onWhole: () -> Unit, onTex: (String) -> Unit,
+              onConvert: () -> Unit, onExport: () -> Unit, onReview: (() -> Unit)? = null, onClose: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(3) }
     val clip = LocalClipboardManager.current
+    var menuFormato by remember { mutableStateOf(false) }; var editDatos by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(onBack = onClose)
-    @Composable fun Sheet(m: Modifier) = Box(m.clip(squircle(22)).background(Color.White).verticalScroll(rememberScrollState())) { Image(sheet, "Manuscrito", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
-    @Composable fun Code(m: Modifier) = OutlinedTextField(tex, onTex, m, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), shape = squircle(22),
-        placeholder = { Text("\\section{Título}\nTexto con $ x^2 $ y ecuaciones:\n\\[ E = mc^2 \\]", color = Ars.Muted.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)) },
-        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Ars.Card, focusedContainerColor = Ars.Card, unfocusedBorderColor = Color.Transparent, focusedBorderColor = Ars.Line))
-    @Composable fun Doc(m: Modifier) = Box(m.clip(squircle(22)).background(Ars.Card).verticalScroll(rememberScrollState())) {
-        if (tex.isNotBlank()) LatexDoc(tex, Modifier.fillMaxWidth().padding(22.dp))
-        else Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // primera vez: qué es esto y cómo ponerlo en marcha
-            Text("Pasa esta página a un documento", style = MaterialTheme.typography.titleLarge)
-            Text("A la izquierda está tu letra. Aquí aparecerá la misma página como documento LaTeX: texto limpio y ecuaciones bien compuestas, que luego puedes copiar o exportar a Overleaf o Word.", color = Ars.Muted)
-            Button(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (busy) "Convirtiendo…" else "Convertir esta página") }
-            Text("Sin internet: cada renglón se clasifica como texto, fórmula o dibujo y lo lee el reconocedor que toca.", style = MaterialTheme.typography.bodySmall, color = Ars.Muted)
-            if (hasKey) OutlinedButton(onConvert, enabled = !busy) { Text("Con IA en la nube (más precisa)") }
-            else {
-                var k by remember { mutableStateOf("") }
-                Text("Opcional: con una clave gratuita de Gemini (aistudio.google.com/apikey) o de Claude también puedes convertir con IA en la nube, más precisa con letra difícil:", color = Ars.Muted)
-                OutlinedTextField(k, { k = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Pega aquí tu clave de Gemini o de Claude") }, shape = squircle(16))
-                OutlinedButton({ onKey(k.trim()) }, enabled = k.trim().length > 20) { Text("Guardar clave y convertir con IA") }
-            }
-            Text("También puedes escribir el LaTeX a mano en «Código».", style = MaterialTheme.typography.bodySmall, color = Ars.Muted)
-        }
-    }
+    @Composable fun Sheet(m: Modifier) = Box(m.clip(squircle(18)).background(Color.White).verticalScroll(rememberScrollState())) { Image(sheet, "Manuscrito", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
+    @Composable fun Code(m: Modifier) = EditorOverleaf(tex, onTex, m)
+    @Composable fun Pdf(m: Modifier) = VistaPdf(tex, m)
+    val vacio = remember(tex) { com.arsnova.ink.Plantillas.cuerpo(tex).replace(Regex("""\\section\{Introducción\}"""), "").isBlank() }
     Column(Modifier.fillMaxSize().background(Ars.Bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose) { Icon(ArsIcons.Back, "Volver") }
             Text("LaTeX · $title", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            TextButton(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (busy) "Convirtiendo…" else "Convertir página") }
-            if (hasKey) TextButton(onConvert, enabled = !busy) { Text("Con IA") }
-            onReview?.let { TextButton(it, enabled = !busy) { Text("Revisar") } }
-            IconButton({ clip.setText(AnnotatedString(tex)) }, enabled = tex.isNotBlank()) { Icon(ArsIcons.Copy, "Copiar código") }
-            IconButton(onExport, enabled = tex.isNotBlank()) { Icon(ArsIcons.Export, "Exportar .tex") }
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Box { TextButton({ menuFormato = true }) { Text("Formato: ${estilo.nombre}") }
+                    DropdownMenu(menuFormato, { menuFormato = false }) { com.arsnova.ink.Plantillas.Estilo.entries.forEach { e ->
+                        DropdownMenuItem({ Text(e.nombre) }, { menuFormato = false; onFormato(e, datos) }, trailingIcon = { if (e == estilo) Icon(ArsIcons.Check, null) }) } } }
+                TextButton({ editDatos = true }) { Text("Datos") }
+                onReview?.let { TextButton(it, enabled = !busy) { Text("Revisar") } }
+                if (hasKey) TextButton(onConvert, enabled = !busy) { Text("Con IA") }
+                IconButton({ clip.setText(AnnotatedString(tex)) }, enabled = tex.isNotBlank()) { Icon(ArsIcons.Copy, "Copiar código") }
+                IconButton(onExport, enabled = tex.isNotBlank()) { Icon(ArsIcons.Export, "Exportar .tex") }
+            }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().widthIn(max = 560.dp).align(Alignment.CenterHorizontally)) {
-            listOf("Manuscrito", "Código", "Vista previa", "Dividida").forEachIndexed { i, l -> SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4)) { Text(l, maxLines = 1) } }
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (busy) "Convirtiendo…" else "Convertir esta página") }
+            OutlinedButton(onWhole, enabled = !busy) { Text("Todo el cuaderno") }
+            if (vacio) Text("Sin internet: texto, fórmulas, tablas, listas y dibujos van a su sitio del documento.", style = MaterialTheme.typography.bodySmall, color = Ars.Muted, modifier = Modifier.weight(1f))
+            else Spacer(Modifier.weight(1f))
+            SingleChoiceSegmentedButtonRow(Modifier.widthIn(max = 460.dp)) {
+                listOf("Manuscrito", "Código", "PDF", "Dividida").forEachIndexed { i, l -> SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, 4)) { Text(l, maxLines = 1) } }
+            }
         }
-        AnimatedContent(tab, Modifier.weight(1f).padding(vertical = 12.dp), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) }, label = "vista") { t ->
+        AnimatedContent(tab, Modifier.weight(1f).padding(bottom = 12.dp), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) }, label = "vista") { t ->
             when (t) {
                 0 -> Sheet(Modifier.fillMaxSize())
                 1 -> Code(Modifier.fillMaxSize())
-                2 -> Doc(Modifier.fillMaxSize())
-                else -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Sheet(Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) { Doc(Modifier.weight(1.4f).fillMaxWidth()); Code(Modifier.weight(1f).fillMaxWidth()) }
-                }
+                2 -> Pdf(Modifier.fillMaxSize())
+                else -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Code(Modifier.weight(1f).fillMaxHeight()); Pdf(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     }
+    if (editDatos) DatosDocumento(datos, { editDatos = false }) { editDatos = false; onFormato(estilo, it) }
 }
 
 
 /** Dibuja el subconjunto de TikZ que genera «Convertir página» (líneas, flechas, polígonos, elipses y curvas). */
 @Composable
-private fun TikzPreview(cmds: List<String>, modifier: Modifier) {
+internal fun TikzPreview(cmds: List<String>, modifier: Modifier) {
     val num = Regex("""\(([-\d.]+),([-\d.]+)\)"""); val ell = Regex("""ellipse \(([-\d.]+) and ([-\d.]+)\)""")
     val shapes = remember(cmds) { cmds.map { c -> Triple(c, num.findAll(c).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList(), ell.find(c)?.let { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }) } }
-    val color = Ars.Text
+    val color = LocalTexColor.current ?: Ars.Text
     androidx.compose.foundation.Canvas(modifier) {
         val all = shapes.flatMap { (_, p, e) -> if (e != null && p.isNotEmpty()) listOf(p[0].first - e.first to p[0].second - e.second, p[0].first + e.first to p[0].second + e.second) else p }
         if (all.isEmpty()) return@Canvas

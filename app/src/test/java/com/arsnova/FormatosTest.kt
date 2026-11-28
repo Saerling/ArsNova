@@ -3,7 +3,11 @@ package com.arsnova
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -56,5 +60,26 @@ class FormatosTest {
         com.arsnova.ink.Latex.init(rule.activity)
         rule.setContent { ArsTheme(2) { androidx.compose.foundation.layout.Box(Modifier.background(com.arsnova.ui.Ars.Card)) { LatexDoc(doc, Modifier.fillMaxWidth().padding(24.dp)) } } }; rule.waitForIdle()
         runCatching { com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/formatos.png") }
+    }
+
+    /** Vista estilo Overleaf: código con colores a la izquierda y PDF a la derecha, en cada formato. */
+    @Test fun overleaf() {
+        val P = com.arsnova.ink.Plantillas
+        val cuerpo = "\\section{Balance de energía}\nLa primera ley para un sistema abierto en estado estable:\n\n\\[ \\dot{Q}-\\dot{W}=\\dot{m}\\Delta h \\]\n\n\\subsection{Supuestos}\n\\begin{itemize}\n  \\item Sin cambios de energía cinética\n  \\item Gas ideal\n\\end{itemize}\n\n\\section{Resultados}\nEl calor retirado fue de $12\\,kW$ en la corrida 2."
+        val d = com.arsnova.ink.Plantillas.Datos(titulo = "Laboratorio de termodinámica", autor = "Ana Pérez", institucion = "Universidad Nacional de Colombia", curso = "Termodinámica", profesor = "Prof. Gómez", resumen = "Se midió el calor retirado en un intercambiador.", claves = "balance de energía, calor")
+        com.arsnova.ink.Latex.init(rule.activity)
+        var estilo by androidx.compose.runtime.mutableStateOf(com.arsnova.ink.Plantillas.Estilo.ARTICULO)
+        rule.setContent { ArsTheme(2) { val tex = P.documento(estilo, d, cuerpo)
+            androidx.compose.foundation.layout.Row(Modifier.padding(16.dp)) {
+                com.arsnova.ui.EditorOverleaf(tex, {}, Modifier.weight(1f).fillMaxHeight())
+                androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                com.arsnova.ui.VistaPdf(tex, Modifier.weight(1f).fillMaxHeight()) } } }
+        for (e in com.arsnova.ink.Plantillas.Estilo.entries) {
+            rule.runOnUiThread { estilo = e }; rule.waitForIdle()
+            runCatching { com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/overleaf-${e.name.lowercase()}.png") }
+        }
+        assertTrue(P.documento(com.arsnova.ink.Plantillas.Estilo.IEEE, d, cuerpo).contains("\\documentclass[conference]{IEEEtran}"))
+        assertTrue(P.documento(com.arsnova.ink.Plantillas.Estilo.APA, d, cuerpo).contains("{apa7}"))
+        assertEquals(cuerpo.trim(), P.cuerpo(P.documento(com.arsnova.ink.Plantillas.Estilo.APA, d, cuerpo)).trim())
     }
 }
