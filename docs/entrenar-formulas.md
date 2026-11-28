@@ -34,3 +34,15 @@ que el original de AbelNotes y que `ink/Router.kt`).
 4. **Carga** el `.abnn` en *Ajustes › Escritura › Cargar modelo entrenado* (la app reconoce cuál es por su número de clases).
 
 Para una versión de pago: estos modelos solo aprenden de tus muestras, así que no arrastran licencias no comerciales.
+
+# Lector de texto propio
+
+*Ajustes › Escritura › Lector de texto propio* cambia ML Kit (Google) por un lector que corre con el motor de la
+app (`ink/Abnn.kt`, port de `abnn.c` de AbelNotes, comprobado igual que el original en C) sobre el modelo de texto de
+AbelNotes (PP-OCR de PaddleOCR, Apache-2.0). De serie lee mejor el inglés; se entrena con tu letra:
+
+1. **Muestras:** *Dictado de texto* (frases con ñ, tildes, ¿¡, unidades) y, al **Revisar** tras «Convertir página»,
+   corrige lo que dice cada renglón de texto.
+2. **Entrena** en el mismo [cuaderno de Colab](https://colab.research.google.com/github/Saerling/ArsNova/blob/main/tools/entrenar/entrenar_grupos.ipynb)
+   (sección 4, `tools/entrenar/entrenar_texto.py`): añade las letras que falten y descarga `texto.zip`.
+3. **Carga** el `.zip` en *Cargar modelo entrenado*: queda activado.

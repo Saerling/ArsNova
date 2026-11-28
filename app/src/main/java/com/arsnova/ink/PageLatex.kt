@@ -17,7 +17,7 @@ import com.arsnova.data.Stroke
  */
 object PageLatex {
     /** Un grupo tal como lo vio el decisor: para revisarlo y, si se equivocó, guardarlo como muestra para entrenarlo. */
-    class Grupo(val strokes: List<Stroke>, val kind: Router.Kind)
+    class Grupo(val strokes: List<Stroke>, val kind: Router.Kind, val text: String = "")
     class Out(val tex: String, val text: Int, val math: Int, val drawings: Int, val groups: List<Grupo> = emptyList())
     private class G(val strokes: MutableList<Stroke>, val box: RectF)
     private class Part(val box: RectF, val kind: Router.Kind, val s: String)
@@ -53,19 +53,24 @@ object PageLatex {
 
     suspend fun convert(ctx: Context, p: Page, title: String): Out {
         val router = Router.get(ctx); val math = MathInk.get(ctx)
+        // lector de texto: ML Kit (Google) o el propio, entrenable (Ajustes › Escritura)
+        val own = ctx.getSharedPreferences("ars", 0).getBoolean("ownText", false); val textInk = if (own) TextInk.get(ctx) else null
+        suspend fun read(g: List<Stroke>): String? = if (textInk != null) textInk.recognizeStrokes(g)?.text else Recognizer.text(g)
         val parts = ArrayList<Part>(); var nt = 0; var nm = 0; var nd = 0; val seen = ArrayList<Grupo>()
         for (g in groups(p.strokes.toList())) {
             val box = RectF(g[0].bounds); g.forEach { box.union(it.bounds) }
             val pr = router?.classify(g)
             var kind = when { pr == null -> Router.Kind.TEXT; pr.of(Router.Kind.FORMULA) >= 0.5f -> Router.Kind.FORMULA
                 pr.of(pr.top) < 0.45f -> Router.Kind.DRAWING; else -> pr.top }
-            seen += Grupo(g, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind)
             var s = ""
             if (kind == Router.Kind.FORMULA) {
                 val r = math?.recognizeStrokes(g)
                 // casi sin seguridad y el decisor tampoco estaba convencido: es más probable un garabato que una fórmula
                 if (r == null || r.latex.isBlank() || (r.confidence < 0.15f && (pr?.of(Router.Kind.FORMULA) ?: 0f) < 0.85f)) kind = Router.Kind.DRAWING else s = r.latex
-            } else if (kind == Router.Kind.TEXT) s = Recognizer.text(g)?.let(::escape) ?: run { kind = Router.Kind.DRAWING; "" }
+            }
+            var raw = ""
+            if (kind == Router.Kind.TEXT) s = read(g)?.also { raw = it }?.let(::escape) ?: run { kind = Router.Kind.DRAWING; "" }
+            seen += Grupo(g, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind, raw)
             when (kind) { Router.Kind.TEXT -> nt++; Router.Kind.FORMULA -> nm++; else -> nd++ }
             parts += Part(box, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind, s)
         }

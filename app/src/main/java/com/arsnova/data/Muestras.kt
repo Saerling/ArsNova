@@ -12,7 +12,7 @@ import java.io.File
  * tools/entrenar/entrenar_grupos.py. Todo se queda en la tablet hasta que lo exportas.
  */
 object Muestras {
-    const val DECISOR = "decisor"; const val FIGURAS = "figuras"
+    const val DECISOR = "decisor"; const val FIGURAS = "figuras"; const val TEXTO = "texto"
     @Serializable class M(val label: String, val xy: List<Float>, val starts: List<Int>)
     private val json = Json { encodeDefaults = true }
     private fun file(ctx: Context, task: String) = File(File(ctx.filesDir, "muestras").apply { mkdirs() }, "$task.jsonl")
@@ -31,7 +31,7 @@ object Muestras {
     fun count(ctx: Context, task: String) = counts(ctx, task).values.sum()
 
     @Synchronized fun exportZip(ctx: Context, out: java.io.OutputStream) = java.util.zip.ZipOutputStream(out).use { z ->
-        for (t in listOf(DECISOR, FIGURAS)) { val f = file(ctx, t); if (!f.exists()) continue
+        for (t in listOf(DECISOR, FIGURAS, TEXTO)) { val f = file(ctx, t); if (!f.exists()) continue
             z.putNextEntry(java.util.zip.ZipEntry("grupos/$t.jsonl")); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
     }
 }
