@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -46,7 +47,10 @@ fun LatexLine(tex: String, size: Float, center: Boolean = false) {
     }
 }
 
-private sealed class Blk { class H(val t: String, val lvl: Int) : Blk(); class M(val tex: String) : Blk(); class P(val t: String) : Blk(); class Li(val t: String) : Blk() }
+private sealed class Blk { class H(val t: String, val lvl: Int) : Blk(); class M(val tex: String) : Blk(); class P(val t: String) : Blk(); class Li(val t: String) : Blk()
+    /** Tabla (filas de celdas) y dibujo TikZ (sus órdenes draw). */
+    class Tab(val rows: List<List<String>>) : Blk(); class Fig(val cmds: List<String>) : Blk() }
+private val envBlock = Regex("""\\begin\{(tabular|tikzpicture)\}(.*?)\\end\{\1\}""", RegexOption.DOT_MATCHES_ALL)
 private val displayMath = Regex("""\\\[(.+?)\\\]|\$\$(.+?)\$\$|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}(.+?)\\end\{\3\}""", RegexOption.DOT_MATCHES_ALL)
 private val heading = Regex("""\\(title|section\*?|subsection\*?|subsubsection\*?)\{([^}]*)\}""")
 private val inlineMath = Regex("""\$(.+?)\$|\\\((.+?)\\\)""")
@@ -74,12 +78,22 @@ private fun parse(src: String): List<Blk> {
             flush()
         }
     }
-    var pos = 0
-    for (m in displayMath.findAll(s)) {
-        text(s.substring(pos, m.range.first)); val env = m.groupValues[3]; val body = (m.groupValues[1] + m.groupValues[2] + m.groupValues[4]).trim()
-        out += Blk.M(if (env.startsWith("align") || env.startsWith("gather") || env.startsWith("multline")) "\\begin{aligned}$body\\end{aligned}" else body); pos = m.range.last + 1
+    fun prose(s: String) {
+        var pos = 0
+        for (m in displayMath.findAll(s)) {
+            text(s.substring(pos, m.range.first)); val env = m.groupValues[3]; val body = (m.groupValues[1] + m.groupValues[2] + m.groupValues[4]).trim()
+            out += Blk.M(if (env.startsWith("align") || env.startsWith("gather") || env.startsWith("multline")) "\\begin{aligned}$body\\end{aligned}" else body); pos = m.range.last + 1
+        }
+        text(s.substring(pos))
     }
-    text(s.substring(pos)); return out
+    var pos = 0
+    for (m in envBlock.findAll(s)) {
+        prose(s.substring(pos, m.range.first)); val body = m.groupValues[2]
+        out += if (m.groupValues[1] == "tabular") Blk.Tab(body.substringAfter("}").replace("\\hline", "").split("\\\\").map { r -> r.split("&").map { it.trim() } }.filter { r -> r.any { it.isNotBlank() } })
+            else Blk.Fig(body.split(";").map { it.trim() }.filter { it.startsWith("\\draw") })
+        pos = m.range.last + 1
+    }
+    prose(s.substring(pos)); return out
 }
 
 /** Párrafo con matemática en línea: se parte en renglones y cada uno se dibuja como texto + fórmulas. */
@@ -107,6 +121,10 @@ fun LatexDoc(tex: String, modifier: Modifier = Modifier) {
         for (b in blocks) when (b) {
             is Blk.H -> Text(b.t, style = when (b.lvl) { 0 -> MaterialTheme.typography.headlineMedium; 1 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium }, modifier = Modifier.padding(top = if (b.lvl <= 1) 8.dp else 2.dp))
             is Blk.M -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { LatexLine(b.tex, 19f, center = true) }
+            is Blk.Tab -> Column(Modifier.border(1.dp, Ars.Muted.copy(alpha = 0.5f))) { b.rows.forEach { r -> Row { r.forEach { c ->
+                Box(Modifier.weight(1f).heightIn(min = 40.dp).border(0.5.dp, Ars.Muted.copy(alpha = 0.5f)).padding(8.dp), contentAlignment = Alignment.Center) {
+                    if (inlineMath.containsMatchIn(c)) LatexLine(inlineMath.replace(c) { it.groupValues[1] + it.groupValues[2] }, 15f, center = true) else Text(c, style = MaterialTheme.typography.bodyMedium) } } } } }
+            is Blk.Fig -> TikzPreview(b.cmds, Modifier.fillMaxWidth().height(200.dp))
             is Blk.Li -> Row { Text("•  ", color = Ars.Muted); Column { if (inlineMath.containsMatchIn(b.t)) mathLines(b.t).forEach { LatexLine(it, 16f) } else Text(b.t) } }
             is Blk.P -> if (inlineMath.containsMatchIn(b.t)) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { mathLines(b.t).forEach { LatexLine(it, 16f) } } else Text(b.t, style = MaterialTheme.typography.bodyLarge)
         }
@@ -168,6 +186,32 @@ fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, has
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) { Doc(Modifier.weight(1.4f).fillMaxWidth()); Code(Modifier.weight(1f).fillMaxWidth()) }
                 }
             }
+        }
+    }
+}
+
+
+/** Dibuja el subconjunto de TikZ que genera «Convertir página» (líneas, flechas, polígonos, elipses y curvas). */
+@Composable
+private fun TikzPreview(cmds: List<String>, modifier: Modifier) {
+    val num = Regex("""\(([-\d.]+),([-\d.]+)\)"""); val ell = Regex("""ellipse \(([-\d.]+) and ([-\d.]+)\)""")
+    val shapes = remember(cmds) { cmds.map { c -> Triple(c, num.findAll(c).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList(), ell.find(c)?.let { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }) } }
+    val color = Ars.Text
+    androidx.compose.foundation.Canvas(modifier) {
+        val all = shapes.flatMap { (_, p, e) -> if (e != null && p.isNotEmpty()) listOf(p[0].first - e.first to p[0].second - e.second, p[0].first + e.first to p[0].second + e.second) else p }
+        if (all.isEmpty()) return@Canvas
+        val x0 = all.minOf { it.first }; val x1 = all.maxOf { it.first }; val y0 = all.minOf { it.second }; val y1 = all.maxOf { it.second }
+        val k = minOf(size.width / (x1 - x0).coerceAtLeast(0.01f), size.height / (y1 - y0).coerceAtLeast(0.01f)) * 0.92f
+        val ox = (size.width - (x1 - x0) * k) / 2; val oy = (size.height - (y1 - y0) * k) / 2
+        fun o(p: Pair<Float, Float>) = androidx.compose.ui.geometry.Offset(ox + (p.first - x0) * k, oy + (y1 - p.second) * k)
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        for ((c, p, e) in shapes) {
+            if (p.isEmpty()) continue
+            if (e != null) { val cc = o(p[0]); drawOval(color, androidx.compose.ui.geometry.Offset(cc.x - e.first * k, cc.y - e.second * k), androidx.compose.ui.geometry.Size(2 * e.first * k, 2 * e.second * k), style = st); continue }
+            val path = androidx.compose.ui.graphics.Path().apply { moveTo(o(p[0]).x, o(p[0]).y); p.drop(1).forEach { lineTo(o(it).x, o(it).y) }; if (c.contains("cycle")) close() }
+            drawPath(path, color, style = st)
+            if (c.contains("[->]") && p.size >= 2) { val a = o(p[p.size - 2]); val b = o(p.last()); val ang = kotlin.math.atan2(b.y - a.y, b.x - a.x); val h = 10.dp.toPx()
+                for (sg in listOf(-0.45f, 0.45f)) drawLine(color, b, androidx.compose.ui.geometry.Offset(b.x - h * kotlin.math.cos(ang + sg), b.y - h * kotlin.math.sin(ang + sg)), 1.6.dp.toPx()) }
         }
     }
 }

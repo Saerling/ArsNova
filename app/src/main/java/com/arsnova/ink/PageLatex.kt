@@ -20,7 +20,7 @@ object PageLatex {
     class Grupo(val strokes: List<Stroke>, val kind: Router.Kind, val text: String = "")
     class Out(val tex: String, val text: Int, val math: Int, val drawings: Int, val groups: List<Grupo> = emptyList())
     private class G(val strokes: MutableList<Stroke>, val box: RectF)
-    private class Part(val box: RectF, val kind: Router.Kind, val s: String)
+    private class Part(val box: RectF, val kind: Router.Kind, val s: String, val strokes: List<Stroke> = emptyList(), val block: Boolean = false)
 
     fun escape(s: String) = buildString { for (c in s) append(when (c) {
         '\\' -> "\\textbackslash{}"; '&', '%', '$', '#', '_', '{', '}' -> "\\$c"; '~' -> "\\textasciitilde{}"; '^' -> "\\textasciicircum{}"; else -> c.toString() }) }
@@ -57,7 +57,11 @@ object PageLatex {
         val own = ctx.getSharedPreferences("ars", 0).getBoolean("ownText", false); val textInk = if (own) TextInk.get(ctx) else null
         suspend fun read(g: List<Stroke>): String? = if (textInk != null) textInk.recognizeStrokes(g)?.text else Recognizer.text(g)
         val parts = ArrayList<Part>(); var nt = 0; var nm = 0; var nd = 0; val seen = ArrayList<Grupo>()
-        for (g in groups(p.strokes.toList())) {
+        val ink = p.strokes.filter { !it.hl && it.style != 11 && it.pts.size >= 6 }
+        val u = if (ink.isEmpty()) 20f else letter(ink)
+        // tablas primero: sus líneas salen de la tinta y lo escrito dentro va a su celda
+        val tablas = Formatos.tablas(ink, u); val rules = tablas.flatMap { it.rules }.toHashSet()
+        for (g in groups(p.strokes.filter { it !in rules })) {
             val box = RectF(g[0].bounds); g.forEach { box.union(it.bounds) }
             val pr = router?.classify(g)
             var kind = when { pr == null -> Router.Kind.TEXT; pr.of(Router.Kind.FORMULA) >= 0.5f -> Router.Kind.FORMULA
@@ -66,29 +70,41 @@ object PageLatex {
             if (kind == Router.Kind.FORMULA) {
                 val r = math?.recognizeStrokes(g)
                 // casi sin seguridad y el decisor tampoco estaba convencido: es más probable un garabato que una fórmula
-                if (r == null || r.latex.isBlank() || (r.confidence < 0.15f && (pr?.of(Router.Kind.FORMULA) ?: 0f) < 0.85f)) kind = Router.Kind.DRAWING else s = r.latex
+                if (r == null || r.latex.isBlank() || (r.confidence < 0.15f && (pr?.of(Router.Kind.FORMULA) ?: 0f) < 0.85f)) kind = Router.Kind.DRAWING else s = Formatos.chem(r.latex) ?: r.latex
             }
             var raw = ""
             if (kind == Router.Kind.TEXT) s = read(g)?.also { raw = it }?.let(::escape) ?: run { kind = Router.Kind.DRAWING; "" }
-            seen += Grupo(g, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind, raw)
+            if (kind == Router.Kind.CIRCUIT) kind = Router.Kind.DRAWING
+            seen += Grupo(g, kind, raw)
             when (kind) { Router.Kind.TEXT -> nt++; Router.Kind.FORMULA -> nm++; else -> nd++ }
-            parts += Part(box, if (kind == Router.Kind.CIRCUIT) Router.Kind.DRAWING else kind, s)
+            val t = tablas.firstOrNull { it.box.contains(box.centerX(), box.centerY()) }
+            if (t != null && kind != Router.Kind.DRAWING) { t.cells.getOrPut(t.cell(box.centerX(), box.centerY())) { mutableListOf() } += box.left to (if (kind == Router.Kind.FORMULA) "\$$s\$" else s); continue }
+            parts += Part(box, kind, s, g)
         }
+        for (t in tablas) parts += Part(t.box, Router.Kind.DRAWING, Formatos.tabular(t), block = true)
         for (it in p.items) if (it.text.isNotBlank() && it.kind != 1) parts += Part(it.bounds(), if (it.kind == 2) Router.Kind.FORMULA else Router.Kind.TEXT, if (it.kind == 2) it.text else escape(it.text))
-        // renglones: grupos que se solapan en altura con el centro del renglón, de izquierda a derecha
+        // renglones: grupos que se solapan en altura con el centro del renglón, de izquierda a derecha; dibujos y tablas van aparte
         val lines = ArrayList<MutableList<Part>>()
+        fun alone(pt: Part) = pt.block || pt.kind == Router.Kind.DRAWING
         for (pt in parts.sortedBy { it.box.top }) {
-            val l = lines.lastOrNull { l -> val top = l.minOf { it.box.top }; val bot = l.maxOf { it.box.bottom }; pt.box.centerY() in top..bot && pt.kind != Router.Kind.DRAWING && l.none { it.kind == Router.Kind.DRAWING } }
+            val l = if (alone(pt)) null else lines.lastOrNull { l -> val top = l.minOf { it.box.top }; val bot = l.maxOf { it.box.bottom }; pt.box.centerY() in top..bot && l.none(::alone) }
             if (l != null) l += pt else lines += mutableListOf(pt)
         }
-        val body = lines.sortedBy { l -> l.minOf { it.box.top } }.mapNotNull { l ->
-            val xs = l.sortedBy { it.box.left }
-            when {
-                xs.all { it.kind == Router.Kind.DRAWING } -> "% (dibujo)"
-                xs.all { it.kind != Router.Kind.TEXT } -> xs.filter { it.kind == Router.Kind.FORMULA }.joinToString(" \\quad ") { it.s }.let { "\\[ $it \\]" }
-                else -> xs.filter { it.kind != Router.Kind.DRAWING }.joinToString(" ") { if (it.kind == Router.Kind.FORMULA) "\$${it.s}\$" else it.s }
-            }
-        }.fold(ArrayList<String>()) { a, s -> if (!(s == "% (dibujo)" && a.lastOrNull() == s)) a += s; a }.joinToString("\n\n")
+        val outL = ArrayList<String>(); val bullet = ArrayList<Boolean>()
+        for (l in lines.sortedBy { l -> l.minOf { it.box.top } }) {
+            var xs = l.sortedBy { it.box.left }
+            val one = xs.singleOrNull()
+            if (one != null && one.block) { outL += one.s; bullet += false; continue }
+            if (one != null && one.kind == Router.Kind.DRAWING) { val big = maxOf(one.box.width(), one.box.height()) > 1.2f * u
+                if (big) { outL += Formatos.tikz(one.strokes); bullet += false }; continue }
+            // un punto o guion pequeño delante del texto es una viñeta
+            var isBullet = false
+            if (xs.size > 1 && maxOf(xs[0].box.width(), xs[0].box.height()) < 0.5f * u && xs.drop(1).any { it.kind == Router.Kind.TEXT }) { xs = xs.drop(1); isBullet = true }
+            outL += if (xs.all { it.kind != Router.Kind.TEXT }) xs.filter { it.kind == Router.Kind.FORMULA }.joinToString(" \\quad ") { it.s }.let { "\\[ $it \\]" }
+                else xs.filter { it.kind != Router.Kind.DRAWING }.joinToString(" ") { if (it.kind == Router.Kind.FORMULA) "\$${it.s}\$" else it.s }
+            bullet += isBullet
+        }
+        val body = Formatos.listas(outL, bullet).joinToString("\n\n")
         return Out("\\section{${escape(title)}}\n\n$body\n", nt, nm, nd, seen)
     }
 }

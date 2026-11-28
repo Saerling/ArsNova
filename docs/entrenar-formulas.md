@@ -46,3 +46,11 @@ AbelNotes (PP-OCR de PaddleOCR, Apache-2.0). De serie lee mejor el inglés; se e
 2. **Entrena** en el mismo [cuaderno de Colab](https://colab.research.google.com/github/Saerling/ArsNova/blob/main/tools/entrenar/entrenar_grupos.ipynb)
    (sección 4, `tools/entrenar/entrenar_texto.py`): añade las letras que falten y descarga `texto.zip`.
 3. **Carga** el `.zip` en *Cargar modelo entrenado*: queda activado.
+
+# Otros formatos en «Convertir página»
+
+Sin modelos nuevos que entrenar (`ink/Formatos.kt`, con pruebas en `FormatosTest`):
+- **Tablas:** una cuadrícula de líneas rectas → `tabular`; lo escrito en cada celda se lee con el decisor, el lector de texto y el de fórmulas.
+- **Listas:** renglones que empiezan con guion, viñeta (o un punto pequeño delante) o número → `itemize` / `enumerate`.
+- **Química:** fórmulas hechas solo de elementos, subíndices y flechas salen en letra recta (`\mathrm{H_{2}SO_{4}}`).
+- **Dibujos → TikZ:** cada trazo se endereza si es figura (línea, flecha, rectángulo, elipse, polígono) o se simplifica a una curva suave. La vista previa dibuja ese TikZ.
