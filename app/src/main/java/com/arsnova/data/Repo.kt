@@ -114,6 +114,9 @@ class Repo(private val ctx: Context) {
     /** Nota de StarNote (.note): cuaderno nuevo + frases reconocidas que quedan pendientes de revisar para entrenar. */
     fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Pair<String, Int> {
         val r = StarNote.leer(inp, title); r.nb.cover = cover
+        r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
+        // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
+        val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
         write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
         return r.nb.id to r.pendientes.size
     }

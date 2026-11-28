@@ -17,11 +17,21 @@ import java.util.zip.ZipInputStream
  * - template/json/<página>.template_json: color del papel y cuadrícula.
  * - ftsContent/pb/…: el texto que StarNote reconoció, por región, con una caja por letra. Sirve para el buscador y
  *   como borrador de muestras de texto (se revisan antes de entrenar: viene en minúscula y con errores).
- * Se ignora stash/ (historial de deshacer).
+ * Se ignoran stash/ (historial de deshacer) y los trazos con el campo 15 = 1 (borrados).
  */
 object StarNote {
     class Pendiente(val texto: String, val trazos: List<FloatArray>)
-    class Resultado(val nb: Notebook, val pendientes: List<Pendiente>)
+    /** [imagenes]: archivo → bytes, para guardarlos junto al cuaderno (los ítems de imagen ya los nombran). */
+    class Resultado(val nb: Notebook, val pendientes: List<Pendiente>, val imagenes: Map<String, ByteArray> = emptyMap()) {
+        /** Calibración de presión sacada de tu escritura real (bolígrafo): (lo, hi) como en CalibrarPresion, o null. */
+        val presion: Pair<Float, Float>? get() {
+            val v = nb.pages.asSequence().flatMap { it.strokes.asSequence() }.filter { it.style == 0 && !it.hl }.flatMap { s -> (2 until s.pts.size step 3).asSequence().map { s.pts[it] } }
+                .filter { it > 0f }.take(400_000).toList().sorted(); if (v.size < 2000) return null
+            return com.arsnova.ui.Presion.ajustar(v.subList(0, v.size * 3 / 10), v.subList(v.size * 7 / 10, v.size))
+        } }
+
+    /** Lápiz de StarNote → estilo de ArsNova (ver StyleNames): 2 bolígrafo, 47 rotulador, 46 lápiz, 15 resaltador. */
+    fun estilo(tipo: Int) = when (tipo) { 47 -> 5; 46 -> 2; 15 -> 6; else -> 0 }
 
     fun esNote(head: ByteArray) = head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
 
@@ -50,11 +60,12 @@ object StarNote {
             if (m >= 3) out[id] = p.copyOf(m) }
         return out }
 
-    private class Trazo(val id: String, val mod: Long, val color: Int, val ancho: Float, val tipo: Int, val creado: Long)
+    private class Trazo(val id: String, val mod: Long, val color: Int, val ancho: Float, val tipo: Int, val creado: Long,
+        val geo: String?, val matriz: FloatArray?, val recurso: String?, val caja: String?)
 
     fun leer(inp: InputStream, titulo: String? = null): Resultado {
         var info: ByteArray? = null; val shapes = HashMap<String, MutableList<ByteArray>>(); val pts = HashMap<String, HashMap<String, FloatArray>>()
-        val plantillas = HashMap<String, String>(); var fts: ByteArray? = null
+        val plantillas = HashMap<String, String>(); var fts: ByteArray? = null; val recursos = HashMap<String, ByteArray>()
         ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
             val parts = e.name.split('/'); val rel = parts.drop(1)   // la primera carpeta es el id del documento
             when {
@@ -65,6 +76,7 @@ object StarNote {
                 rel.size == 3 && rel[0] == "point" && rel[2].endsWith("#points") -> pts.getOrPut(rel[1]) { HashMap() }.putAll(puntos(z.readBytes()))
                 e.name.endsWith(".template_json") -> plantillas[e.name.substringAfterLast('/').removeSuffix(".template_json")] = z.readBytes().toString(Charsets.UTF_8)
                 rel.size == 3 && rel[0] == "ftsContent" -> fts = z.readBytes()
+                rel.size == 3 && rel[0] == "resource" && rel[1] == "data" -> recursos[rel[2]] = z.readBytes()
             } } }
         val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: error("No es una nota de StarNote (falta note_info)")
         val name = ni.campo(6)?.s?.takeIf { it.isNotBlank() } ?: titulo ?: "StarNote"
@@ -74,21 +86,36 @@ object StarNote {
         val orden = runCatching { Json.parseToJsonElement(ni.campo(20)!!.s).jsonObject["pageNameList"]!!.jsonArray.map { it.jsonPrimitive.content } }.getOrNull()
             ?.takeIf { it.isNotEmpty() } ?: shapes.keys.sorted()
         val textos = fts?.let { leerFts(it) } ?: emptyMap()
-        val pendientes = ArrayList<Pendiente>(); val pages = ArrayList<Page>()
+        val pendientes = ArrayList<Pendiente>(); val pages = ArrayList<Page>(); val imagenes = HashMap<String, ByteArray>()
         for (pid in orden) {
             val pi = js?.get("pageInfoMap")?.jsonObject?.get(pid)?.jsonObject
             val W = pi?.get("width")?.jsonPrimitive?.floatOrNull ?: defW; val H = pi?.get("height")?.jsonPrimitive?.floatOrNull ?: defH
             val k = minOf(Ink.PAGE_W / W, Ink.PAGE_H / H); val ox = (Ink.PAGE_W - W * k) / 2
             // un trazo puede aparecer en varias versiones del archivo de trazos: gana la más reciente
-            val tr = HashMap<String, Trazo>()
+            val tr = HashMap<String, Trazo>(); val borrados = HashSet<String>()
             for (b in shapes[pid].orEmpty()) for (m in pb(b)) { val d = pb(m.b ?: continue); val id = d.campo(1)?.s ?: continue
-                val t = Trazo(id, d.campo(3)?.v ?: 0, (d.campo(4)?.v ?: -16777216L).toInt(), d.campo(5)?.f ?: 4f, (d.campo(12)?.v ?: 2).toInt(), d.campo(2)?.v ?: 0)
+                if (d.campo(15)?.v == 1L) { tr.remove(id); borrados += id; continue }   // campo 15 = 1: trazo borrado (StarNote lo guarda igual)
+                if (id in borrados) continue
+                val mat = d.campo(8)?.s?.let { j -> runCatching { Json.parseToJsonElement(j).jsonObject["values"]!!.jsonArray.map { it.jsonPrimitive.float }.toFloatArray() }.getOrNull() }
+                val t = Trazo(id, d.campo(3)?.v ?: 0, (d.campo(4)?.v ?: -16777216L).toInt(), d.campo(5)?.f ?: 4f, (d.campo(12)?.v ?: 2).toInt(), d.campo(2)?.v ?: 0,
+                    d.campo(20)?.s, mat, d.campo(14)?.s, d.campo(7)?.s)
                 if ((tr[id]?.mod ?: Long.MIN_VALUE) <= t.mod) tr[id] = t }
             val pp = pts[pid].orEmpty(); val page = Page(System.nanoTime() + pages.size, Template.BLANK)
-            for (t in tr.values.sortedBy { it.creado }) { val src = pp[t.id] ?: continue
-                val p = FloatArray(src.size); for (i in src.indices step 3) { p[i] = src[i] * k + ox; p[i + 1] = src[i + 1] * k; p[i + 2] = src[i + 2] }
+            for (t in tr.values.sortedBy { it.creado }) {
+                fun pagina(src: FloatArray) = FloatArray(src.size).also { p -> for (i in src.indices step 3) { p[i] = src[i] * k + ox; p[i + 1] = src[i + 1] * k; p[i + 2] = src[i + 2] } }
+                val nid = System.nanoTime() + page.strokes.size + page.items.size
+                if (t.tipo == 19) { // imagen pegada
+                    val nombre = t.recurso?.let { runCatching { Json.parseToJsonElement(it).jsonObject["relativePath"]!!.jsonPrimitive.content.trim('/') }.getOrNull() }
+                    val bytes = nombre?.let { recursos[it] }; val r = t.caja?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+                    if (bytes != null && r != null) { val f = "sn-$nid-$nombre"; imagenes[f] = bytes
+                        val l = r["left"]!!.jsonPrimitive.float * k + ox; val tp = r["top"]!!.jsonPrimitive.float * k
+                        page.items += Item(nid, 1, l, tp, (r["right"]!!.jsonPrimitive.float * k + ox) - l, r["bottom"]!!.jsonPrimitive.float * k - tp, file = f) }
+                    continue }
+                if (t.tipo == 40 && t.geo != null) { val g = StarNoteFiguras.leer(t.geo, t.matriz) ?: continue
+                    page.strokes += Stroke(nid, g.color, (g.ancho * k).coerceIn(0.6f, 60f), false, pagina(g.pts), t.creado, if (g.discontinua) 13 else 4, fill = g.relleno); continue }
+                val src = pp[t.id] ?: continue
                 val alpha = t.color ushr 24; val hl = t.tipo == 15 || alpha in 1..0xEF
-                page.strokes += Stroke(System.nanoTime() + page.strokes.size, if (alpha == 0) t.color or 0xFF000000.toInt() else t.color, (t.ancho * k).coerceIn(0.6f, 60f), hl, p, t.creado, 0) }
+                page.strokes += Stroke(nid, if (alpha == 0) t.color or 0xFF000000.toInt() else t.color, (t.ancho * k).coerceIn(0.6f, 60f), hl, pagina(src), t.creado, estilo(t.tipo)) }
             plantillas[pid]?.let { aplicarPlantilla(page, it, k) }
             textos[pid]?.let { regs -> page.lines = regs.map { (txt, r) -> OcrLine(txt, r[0] * k + ox, r[1] * k, r[2] * k + ox, r[3] * k) }; page.ocr = regs.joinToString(" ") { it.first }
                 pendientes += frases(regs, page.strokes, k, ox) }
@@ -96,7 +123,7 @@ object StarNote {
             if (page.strokes.isNotEmpty() || page.lines.isNotEmpty() || pages.isNotEmpty()) pages += page
         }
         if (pages.isEmpty()) pages += Page(System.nanoTime(), Template.BLANK)
-        return Resultado(Notebook(java.util.UUID.randomUUID().toString(), name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes)
+        return Resultado(Notebook(java.util.UUID.randomUUID().toString(), name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes, imagenes)
     }
 
     private fun aplicarPlantilla(page: Page, json: String, k: Float) = runCatching {

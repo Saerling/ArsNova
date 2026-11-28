@@ -16,10 +16,10 @@ class StarNoteTest {
         val f = File("/tmp/organica.note"); assumeTrue(f.exists())
         val r = f.inputStream().use { StarNote.leer(it) }
         println("titulo=${r.nb.title} paginas=${r.nb.pages.size} trazos=${r.nb.pages.sumOf { it.strokes.size }} pendientes=${r.pendientes.size}")
-        println("papel=${Integer.toHexString(r.nb.pages[0].paper)} plantilla=${r.nb.pages[0].template} esp=${r.nb.pages[0].spacing}")
+        println("presion=${r.presion} imagenes=${r.imagenes.size} figuras=${r.nb.pages.sumOf { p -> p.strokes.count { it.style == 4 || it.style == 13 } }} rotulador=${r.nb.pages.sumOf { p -> p.strokes.count { it.style == 5 } }} papel=${Integer.toHexString(r.nb.pages[0].paper)} plantilla=${r.nb.pages[0].template} esp=${r.nb.pages[0].spacing}")
         r.pendientes.shuffled(java.util.Random(3)).take(12).forEach { println("  «${it.texto}» ${it.trazos.size} trazos") }
         val out = File("build/shots").apply { mkdirs() }
-        for (i in listOf(0, 1, 20, 60)) { val p = r.nb.pages.getOrNull(i) ?: continue
+        for (i in listOf(1, 5, 30, 45, 70, 90)) { val p = r.nb.pages.getOrNull(i) ?: continue
             val b = com.arsnova.ink.Ink.render(p, 0.6f); out.resolve("starnote-$i.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
     }
 }
