@@ -259,11 +259,11 @@ class InkView(context: Context) : View(context) {
     }
 
     /** Sustituye la tinta seleccionada por una fórmula LaTeX del mismo tamaño y color. */
-    fun replaceSelectionWithFormula(tex: String) {
-        val p = page ?: return; if (sel.isEmpty() || tex.isBlank()) return
+    fun replaceSelectionWithFormula(tex: String): Item? {
+        val p = page ?: return null; if (sel.isEmpty() || tex.isBlank()) return null
         val b = RectF(selBounds); val col = sel[0].color or 0xFF000000.toInt(); deleteSelection()
         val it = Item(System.nanoTime(), 2, b.left, b.top, b.width(), text = tex, size = (b.height() * 0.45f).coerceIn(28f, 96f), color = col)
-        p.items.add(it); push(Op.AddItem(it)); cacheDirty = true; invalidate(); onChange()
+        p.items.add(it); push(Op.AddItem(it)); cacheDirty = true; invalidate(); onChange(); return it
     }
 
     /** Imagen PNG de la tinta seleccionada (para reconocerla). */

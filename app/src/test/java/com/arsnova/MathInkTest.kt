@@ -31,3 +31,11 @@ class MathInkTest {
         }
     }
 }
+
+class DictadoTest {
+    @Test fun lasFormulasDelDictadoUsanSoloSimbolosConocidos() {
+        val m = MathInk.parse(File("src/main/assets/${MathInk.ASSET}").readBytes())
+        val malas = com.arsnova.data.Dictado.PROMPTS.associateWith { m.unknown(it) }.filterValues { it.isNotEmpty() }
+        assertTrue("Fuera del vocabulario: $malas", malas.isEmpty())
+    }
+}

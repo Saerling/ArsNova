@@ -34,9 +34,13 @@ class MathInk private constructor(private val t: Map<String, FloatArray>, privat
         @Volatile private var inst: MathInk? = null
         @Volatile var error: String? = null; private set
 
+        /** Modelo entrenado con tu letra (Ajustes › Escritura); si no hay, el que viene con la app. */
+        fun custom(ctx: Context) = java.io.File(ctx.filesDir, ASSET)
+        /** Olvida el modelo cargado (al cambiarlo en Ajustes). */
+        fun reset() { inst = null }
         /** Carga perezosa (≈30 MB en memoria). Llamar fuera del hilo de la interfaz. */
         fun get(ctx: Context): MathInk? = inst ?: synchronized(this) {
-            inst ?: runCatching { parse(ctx.assets.open(ASSET).use { it.readBytes() }) }
+            inst ?: runCatching { custom(ctx).takeIf { it.isFile }?.let { f -> runCatching { parse(f.readBytes()) }.getOrNull() } ?: parse(ctx.assets.open(ASSET).use { it.readBytes() }) }
                 .onFailure { error = it.message ?: it.javaClass.simpleName }.getOrNull()?.also { inst = it; error = null }
         }
 
@@ -127,6 +131,9 @@ class MathInk private constructor(private val t: Map<String, FloatArray>, privat
         private fun positions(x: FloatArray, m: Int, n: Int, start: Int = 0) { val half = n / 2; val lb = -ln(10000.0) / half
             for (i in 0 until m) { val pos = (start + i).toDouble(); for (d in 0 until half) { val a = pos * exp(lb * d); x[i * n + d] += Math.sin(a).toFloat(); x[i * n + half + d] += Math.cos(a).toFloat() } } }
 
+        /** El mismo troceado que el vocabulario del modelo (ml/src/vocab.py): un comando es un símbolo. */
+        fun tokenize(s: String) = Regex("""\\[a-zA-Z]+|\\.|\S""").findAll(s).map { it.value }.toList()
+
         // ---------- arreglos del LaTeX de salida (latex_delimiters.dart) ----------
         private fun letter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
         private fun tokens(s: String): List<String> { val out = ArrayList<String>(); var i = 0
@@ -162,6 +169,9 @@ class MathInk private constructor(private val t: Map<String, FloatArray>, privat
     }
 
     private fun w(n: String) = t[n] ?: error("Falta el tensor $n")
+    private val known = vocab.toHashSet()
+    /** Símbolos de la fórmula que el modelo no conoce (no sirve para entrenarlo). */
+    fun unknown(tex: String) = tokenize(tex).filter { it !in known }
 
     /** Reconoce la fórmula de los trazos (puntos x, y en cualquier unidad). */
     fun recognize(strokes: List<FloatArray>): Result? {

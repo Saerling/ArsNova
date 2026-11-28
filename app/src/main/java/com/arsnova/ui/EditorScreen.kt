@@ -60,6 +60,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     val wetView = remember { if (prefs.getBoolean("lowLatency", false)) runCatching { androidx.ink.authoring.InProgressStrokesView(ctx) }.getOrNull() else null }
     DisposableEffect(wetView) { view.wet = wetView; onDispose { view.wet = null } }
     var editing by remember { mutableStateOf<Pair<Item, Boolean>?>(null) }
+    // última fórmula leída en el dispositivo: si la corriges, la tinta y lo corregido se guardan para entrenar (Dictado)
+    var lastFix by remember { mutableStateOf<Triple<Long, List<FloatArray>, String>?>(null) }
     val scope = rememberCoroutineScope()
     val pickImg = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -301,7 +303,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                 wetView?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.isClickable = false; w.isFocusable = false; addView(w) } } }, Modifier.fillMaxSize())
             if (pages) PageGrid(nb, pageIdx, { view.scrollToPage(it); pages = false }, { nb.pages.add(nb.pages.last().next()); view.pagesChanged(); view.scrollToPage(nb.pages.size - 1); dirty++; pages = false }) { pages = false }
             editing?.takeIf { it.first.kind == 2 }?.let { (item, isNew) ->
-                FormulaDialog(item.text, { editing = null }) { t -> view.commitText(item, t, isNew); view.refresh(); dirty++; editing = null } }
+                FormulaDialog(item.text, { editing = null }) { t -> lastFix?.takeIf { it.first == item.id && t.isNotBlank() && t.replace(" ", "") != it.third.replace(" ", "") }?.let { f ->
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.arsnova.data.Dictado.add(ctx, f.second, t, "correccion", f.third) }; lastFix = null }
+                    view.commitText(item, t, isNew); view.refresh(); dirty++; editing = null } }
             editing?.takeIf { it.first.kind != 2 }?.let { (item, isNew) ->
                 var txt by remember(item) { mutableStateOf(item.text) }
                 var size by remember(item) { mutableFloatStateOf(item.size) }
@@ -400,10 +404,11 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         } }, enabled = !converting) { Icon(ArsIcons.Text, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("A texto") }
                         // A fórmula: modelo en el dispositivo (port del de AbelNotes), sin internet ni clave
                         TextButton({ converting = true; scope.launch {
-                            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { com.arsnova.ink.MathInk.get(ctx)?.recognizeStrokes(view.selectedStrokes()) }.getOrNull() }
+                            val src = view.selectedStrokes().filter { it.style != 11 }.map { st -> FloatArray(st.pts.size / 3 * 2) { i -> st.pts[(i / 2) * 3 + (i % 2)] } }
+                            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { com.arsnova.ink.MathInk.get(ctx)?.recognize(src) }.getOrNull() }
                             converting = false
                             if (r == null || r.latex.isBlank()) android.widget.Toast.makeText(ctx, "No se pudo leer la fórmula" + (com.arsnova.ink.MathInk.error?.let { " ($it)" } ?: ""), android.widget.Toast.LENGTH_LONG).show()
-                            else { view.replaceSelectionWithFormula(r.latex)
+                            else { view.replaceSelectionWithFormula(r.latex)?.let { lastFix = Triple(it.id, src, r.latex) }
                                 if (r.confidence < 0.5f) android.widget.Toast.makeText(ctx, "Revisa la fórmula: no estoy seguro. Tócala con el texto para corregirla, o deshaz para recuperar la tinta", android.widget.Toast.LENGTH_LONG).show() }
                         } }, enabled = !converting) { Icon(ArsIcons.Sigma, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("A fórmula") }
                         if (!com.arsnova.Secreto.leer(prefs, "aiKey").isNullOrBlank()) TextButton({

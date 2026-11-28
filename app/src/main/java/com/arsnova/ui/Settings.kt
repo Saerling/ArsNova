@@ -43,6 +43,8 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var fxLib by remember { mutableStateOf(false) }
+    var dictado by remember { mutableStateOf(false) }
+    if (dictado) { androidx.activity.compose.BackHandler { dictado = false }; DictadoScreen { dictado = false }; return }
     if (fxLib) { androidx.activity.compose.BackHandler { fxLib = false }; com.arsnova.fx.BibliotecaFxPantalla(remember { catalogoArsNova(p) }, { fxLib = false }); return }
 
     @Composable fun Header(t: String) = Text(t, style = MaterialTheme.typography.labelLarge, color = Ars.Muted, modifier = Modifier.padding(start = 30.dp, top = 26.dp, bottom = 8.dp))
@@ -93,6 +95,18 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                 LaunchedEffect(Unit) { check() }
                 ListItem({ Text("Reconocimiento de escritura") }, supportingContent = { Text("$rec\nSirve para buscar dentro de tus notas y convertir tinta a texto (modelo de ~20 MB que se descarga una vez)") },
                     trailingContent = { TextButton({ rec = "Descargando…"; scope.launch { check() } }) { Text("Reintentar") } })
+                ListItem({ Text("Entrenar el reconocedor de fórmulas") }, supportingContent = { Text("Copia fórmulas con tu letra para que «A fórmula» te entienda mejor · ${com.arsnova.data.Dictado.count(ctx)} muestras") },
+                    trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) }, modifier = Modifier.clickable { dictado = true })
+                var mine by remember { mutableStateOf(com.arsnova.ink.MathInk.custom(ctx).isFile) }
+                val pickModel = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) scope.launch {
+                        val ok = withContext(Dispatchers.IO) { runCatching { val b = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }; com.arsnova.ink.MathInk.parse(b)
+                            com.arsnova.ink.MathInk.custom(ctx).apply { parentFile?.mkdirs() }.writeBytes(b) }.isSuccess }
+                        com.arsnova.ink.MathInk.reset(); mine = com.arsnova.ink.MathInk.custom(ctx).isFile
+                        android.widget.Toast.makeText(ctx, if (ok) "Modelo cargado: «A fórmula» ya usa tu modelo" else "Ese archivo no es un modelo .ablm válido", android.widget.Toast.LENGTH_LONG).show() } }
+                ListItem({ Text("Modelo de fórmulas") }, supportingContent = { Text(if (mine) "Usando tu modelo entrenado" else "El original de AbelNotes · carga aquí el .ablm que sale del cuaderno de Colab") },
+                    trailingContent = { if (mine) TextButton({ com.arsnova.ink.MathInk.custom(ctx).delete(); com.arsnova.ink.MathInk.reset(); mine = false }) { Text("Original") } },
+                    modifier = Modifier.clickable { pickModel.launch(arrayOf("*/*")) })
                 Choice("Plantilla por defecto", listOf("Blanco", "Rayado", "Cuadrícula", "Puntos"), tpl) { tpl = it; p.edit().putInt("tpl", it).apply() } } }
             item {
                 Header("IA en el dispositivo"); Group {
