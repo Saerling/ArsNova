@@ -399,6 +399,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                     exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f)) {
                     Pill(Modifier.padding(bottom = 10.dp)) {
                         TextButton(view::duplicateSelection) { Icon(ArsIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Duplicar") }
+                        TextButton({ if (!view.beautifySelection(com.arsnova.ink.Embellecer.cargar(prefs))) android.widget.Toast.makeText(ctx, "Selecciona escritura a mano para embellecerla", android.widget.Toast.LENGTH_SHORT).show() }) {
+                            Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Embellecer") }
                         TextButton({ converting = true; scope.launch {
                             val t = com.arsnova.ink.Recognizer.recognize(view.selectedStrokes())
                             converting = false

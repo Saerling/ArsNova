@@ -41,6 +41,7 @@ fun EntrenarScreen() {
         "formulas" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; DictadoScreen { sub = ""; tick++ }; return }
         "texto" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; TextoScreen { sub = ""; tick++ }; return }
         "figuras" -> { androidx.activity.compose.BackHandler { sub = ""; tick++ }; FigurasScreen { sub = ""; tick++ }; return }
+        "embellecer" -> { androidx.activity.compose.BackHandler { sub = "" }; EmbellecerScreen { sub = "" }; return }
     }
     val p = remember { ctx.getSharedPreferences("ars", 0) }
     val n = remember(tick) { mapOf("formulas" to Dictado.count(ctx), "texto" to Muestras.count(ctx, Muestras.TEXTO),
@@ -97,6 +98,27 @@ fun EntrenarScreen() {
                     else Button({ sub = key }, Modifier.fillMaxWidth()) { Text("Juntar muestras") }
                 }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("Tu escritura y la app", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
+            item { val est = remember(tick) { com.arsnova.ink.Embellecer.cargar(p) }
+                Column(Modifier.clip(squircle(22)).background(Ars.Card).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Embellecer letra", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        if (!est.incl.isNaN()) Text("Tuyo", style = MaterialTheme.typography.labelMedium, color = Brand) }
+                    Text("Escribe unas frases con tu mejor letra: ArsNova aprende tu inclinación. Luego, en un cuaderno, selecciona con el lazo y toca «Embellecer».", style = MaterialTheme.typography.bodyMedium, color = Ars.Muted)
+                    Text("Se entrena aquí mismo, al instante. No necesita Colab.", style = MaterialTheme.typography.labelMedium, color = Ars.Muted)
+                    Button({ sub = "embellecer" }, Modifier.fillMaxWidth()) { Text(if (est.incl.isNaN()) "Enseñar mi mejor letra" else "Ajustar y probar") } } }
+            item { var on by remember { mutableStateOf(com.arsnova.ink.Fluidez.on) }; var n by remember { mutableIntStateOf(com.arsnova.ink.Fluidez.cuadros()) }
+                Column(Modifier.clip(squircle(22)).background(Ars.Card).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Medir fluidez", style = MaterialTheme.typography.titleLarge)
+                    Text("Mientras escribes, mide cada cuadro, el tiempo de pintar y el retraso del lápiz, y anota los tirones con lo que estabas haciendo. Compártelo y lo uso para quitar los tirones.", style = MaterialTheme.typography.bodyMedium, color = Ars.Muted)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { on = !on; com.arsnova.ink.Fluidez.on = on; p.edit().putBoolean("fluidez", on).apply() }) {
+                        Text(if (on) "Midiendo · $n cuadros" else "Apagado", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(on, { on = it; com.arsnova.ink.Fluidez.on = it; p.edit().putBoolean("fluidez", it).apply() }) }
+                    if (on) Text("Abre un cuaderno (o vuelve a entrar) para que empiece a medir. Usa la app normal: escribe, haz zoom, pasa páginas.", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, com.arsnova.ink.Fluidez.informe(v)), "Compartir informe")) },
+                            enabled = n > 0 || com.arsnova.ink.Fluidez.cuadros() > 0) { Text("Compartir informe") }
+                        TextButton({ com.arsnova.ink.Fluidez.reiniciar(); n = 0 }) { Text("Empezar de cero") } } } }
         }
     }
 }

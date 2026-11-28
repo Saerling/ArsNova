@@ -488,7 +488,37 @@ class InkView(context: Context) : View(context) {
     }
 
     // ---------- draw ----------
-    override fun onDraw(c: Canvas) = synchronized(Ink) { drawAll(c) }
+    override fun onDraw(c: Canvas) {
+        if (!Fluidez.on) { synchronized(Ink) { drawAll(c) }; return }
+        val t0 = System.nanoTime(); synchronized(Ink) { drawAll(c) }; val m = modoFluidez()
+        Fluidez.pintado((System.nanoTime() - t0) / 1e6f, m)
+        if (lastInput > 0) { Fluidez.latencia((android.os.SystemClock.uptimeMillis() - lastInput).toFloat(), m); lastInput = 0 }
+    }
+    private var lastInput = 0L
+    private fun modoFluidez() = when { animating -> "zoom/animación"; mode == Mode.DRAW && wetId != null -> "escribir (baja latencia)"; mode == Mode.DRAW -> "escribir"; mode == Mode.NAV -> "mover/zoom"; mode == Mode.NONE -> "quieto"; else -> mode.name.lowercase() }
+    private var frameL: Any? = null
+    override fun onAttachedToWindow() { super.onAttachedToWindow()
+        Fluidez.hz = display?.refreshRate ?: 60f
+        Fluidez.contexto = { "páginas ${pages.size} · trazos en la hoja ${page?.strokes?.size ?: 0} · zoom ${"%.1f".format(scale)}× · baja latencia ${if (wet != null) "sí" else "no"}" }
+        if (!Fluidez.on) return
+        var c = context; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val w = (c as? android.app.Activity)?.window ?: return
+        val l = android.view.Window.OnFrameMetricsAvailableListener { _, fm, _ -> Fluidez.cuadro(fm.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1e6f, modoFluidez()) }
+        runCatching { w.addOnFrameMetricsAvailableListener(l, android.os.Handler(android.os.Looper.getMainLooper())); frameL = l to w }
+    }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow()
+        @Suppress("UNCHECKED_CAST") (frameL as? Pair<android.view.Window.OnFrameMetricsAvailableListener, android.view.Window>)?.let { (l, w) -> runCatching { w.removeOnFrameMetricsAvailableListener(l) } }; frameL = null }
+
+    /** Embellece la tinta seleccionada (deshacible): ver [Embellecer]. */
+    fun beautifySelection(e: Embellecer.Estilo): Boolean {
+        val p = page ?: return false; val src = sel.filter { !it.hl && it.style != 11 && it.fill == 0 }; if (src.isEmpty()) return false
+        val out = Embellecer.aplicar(src.map { it.pts }, e)
+        val added = src.mapIndexed { i, s -> s.copy(System.nanoTime() + i, out[i]) }
+        val op = Op.Replace(src.map { p.strokes.indexOf(it) to it }, added); apply(op); push(op)
+        sel.removeAll(src.toSet()); sel += added
+        selBounds.setEmpty(); sel.forEach { selBounds.union(it.bounds) }; selIt.forEach { selBounds.union(it.bounds()) }
+        cacheDirty = true; invalidate(); notifyState(); onChange(); return true
+    }
 
     private fun drawAll(c: Canvas) {
         if (pages.isEmpty() || width == 0 || height == 0) return
@@ -567,7 +597,7 @@ class InkView(context: Context) : View(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         page ?: return false
-        predictor?.record(e)
+        predictor?.record(e); if (Fluidez.on && e.actionMasked == MotionEvent.ACTION_MOVE) lastInput = e.eventTime
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { scroller.forceFinished(true); vt?.recycle(); vt = android.view.VelocityTracker.obtain() }
         vt?.addMovement(e)
         when (e.actionMasked) {
