@@ -24,3 +24,7 @@ StarNote, Notewise, FreeNotes, Notability y similares son solo referencias de fu
   (CC BY-SA 4.0) y escritura del autor de AbelNotes. Se distribuye sin cambios (sha256 `4e247ea7…b24b3`).
 - **Jetpack Ink** (androidx.ink, Apache-2.0) para la capa de tinta de baja latencia, **ML Kit Digital Ink Recognition**
   (Google) para leer la escritura a mano y **OkHttp** (Apache-2.0) para hablar con el servidor WebDAV.
+- **Decisor de renglones `assets/models/region_router.abnn`** — de AbelNotes (AGPL-3.0, con atribución CC BY 4.0 al
+  conjunto CGHD de DFKI, zenodo.org/records/15333233). `ink/Router.kt` es un port a Kotlin de su
+  `packages/circuit_engine/src/region_router.c` y de la parte de `abnn.c` que usa este modelo; las pruebas
+  (`RouterTest`, datos de su `test/fixtures/region_router`) comprueban que da lo mismo que el original en C.

@@ -133,22 +133,24 @@ fun LatexPane(title: String, sheet: ImageBitmap, tex: String, busy: Boolean, has
             // primera vez: qué es esto y cómo ponerlo en marcha
             Text("Pasa esta página a un documento", style = MaterialTheme.typography.titleLarge)
             Text("A la izquierda está tu letra. Aquí aparecerá la misma página como documento LaTeX: texto limpio y ecuaciones bien compuestas, que luego puedes copiar o exportar a Overleaf o Word.", color = Ars.Muted)
-            if (hasKey) Button(onConvert, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (busy) "Convirtiendo…" else "Convertir esta página") }
+            Button(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (busy) "Convirtiendo…" else "Convertir esta página") }
+            Text("Sin internet: cada renglón se clasifica como texto, fórmula o dibujo y lo lee el reconocedor que toca.", style = MaterialTheme.typography.bodySmall, color = Ars.Muted)
+            if (hasKey) OutlinedButton(onConvert, enabled = !busy) { Text("Con IA en la nube (más precisa)") }
             else {
                 var k by remember { mutableStateOf("") }
-                Text("Leer ecuaciones escritas a mano necesita un modelo con visión, que hoy solo funciona bien en la nube. Con una clave gratuita de Gemini (aistudio.google.com/apikey) queda listo:", color = Ars.Muted)
+                Text("Opcional: con una clave gratuita de Gemini (aistudio.google.com/apikey) o de Claude también puedes convertir con IA en la nube, más precisa con letra difícil:", color = Ars.Muted)
                 OutlinedTextField(k, { k = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Pega aquí tu clave de Gemini o de Claude") }, shape = squircle(16))
-                Button({ onKey(k.trim()) }, enabled = k.trim().length > 20) { Text("Guardar clave y convertir") }
+                OutlinedButton({ onKey(k.trim()) }, enabled = k.trim().length > 20) { Text("Guardar clave y convertir con IA") }
             }
-            TextButton(onTranscribe, enabled = !busy) { Icon(ArsIcons.Text, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Transcribir solo el texto, sin internet") }
-            Text("La transcripción sin internet lee palabras, no ecuaciones. También puedes escribir el LaTeX a mano en «Código».", style = MaterialTheme.typography.bodySmall, color = Ars.Muted)
+            Text("También puedes escribir el LaTeX a mano en «Código».", style = MaterialTheme.typography.bodySmall, color = Ars.Muted)
         }
     }
     Column(Modifier.fillMaxSize().background(Ars.Bg).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose) { Icon(ArsIcons.Back, "Volver") }
             Text("LaTeX · $title", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            TextButton(onConvert, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (busy) "Convirtiendo…" else "Convertir página") }
+            TextButton(onTranscribe, enabled = !busy) { Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (busy) "Convirtiendo…" else "Convertir página") }
+            if (hasKey) TextButton(onConvert, enabled = !busy) { Text("Con IA") }
             IconButton({ clip.setText(AnnotatedString(tex)) }, enabled = tex.isNotBlank()) { Icon(ArsIcons.Copy, "Copiar código") }
             IconButton(onExport, enabled = tex.isNotBlank()) { Icon(ArsIcons.Export, "Exportar .tex") }
         }

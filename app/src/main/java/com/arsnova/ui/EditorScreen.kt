@@ -513,9 +513,11 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                 }
                 LatexPane(nb.title, sheet, tex, texBusy, hasKey, onKey = { k -> com.arsnova.Secreto.poner(prefs.edit(), "aiKey", k).apply(); hasKey = true; convert() },
                     onTranscribe = { texBusy = true; scope.launch {
-                        val l = com.arsnova.ink.Recognizer.lines(pg.strokes.toList()); texBusy = false
-                        if (l.isEmpty()) android.widget.Toast.makeText(ctx, com.arsnova.ink.Recognizer.error?.let { "Reconocimiento no disponible: $it" } ?: "No encontré texto en esta página", android.widget.Toast.LENGTH_LONG).show()
-                        else { val t = "\\section{" + nb.title + "}\n\n" + l.joinToString("\n\n") { it.text }; tex = t; pg.tex = t; pg.lines = l; dirty++ } } },
+                        // sin internet: el decisor separa texto, fórmulas y dibujos, y cada parte la lee su reconocedor
+                        val r = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.arsnova.ink.PageLatex.convert(ctx, pg, nb.title) } }; texBusy = false
+                        r.onSuccess { o -> if (o.text + o.math == 0) android.widget.Toast.makeText(ctx, com.arsnova.ink.Recognizer.error?.let { "Reconocimiento no disponible: $it" } ?: "No encontré texto ni fórmulas en esta página", android.widget.Toast.LENGTH_LONG).show()
+                            else { tex = o.tex; pg.tex = o.tex; dirty++; android.widget.Toast.makeText(ctx, "${o.text} renglones de texto · ${o.math} fórmulas" + (if (o.drawings > 0) " · ${o.drawings} dibujos" else ""), android.widget.Toast.LENGTH_SHORT).show() } }
+                            .onFailure { android.widget.Toast.makeText(ctx, "No se pudo convertir: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } } },
                     onTex = { tex = it; pg.tex = it; dirty++ }, onConvert = {
                     if (hasKey) convert()
                 }, onExport = { exportTex(tex) }) { latexView = false }
