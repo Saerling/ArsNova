@@ -54,7 +54,8 @@ object Merge {
             val base = bm[k]
             if (base != null && same(base, y)) continue   // borrado aquí y sin tocar allí: se va
             // nuevo en remoto (o borrado aquí pero cambiado allí: se conserva), detrás de su vecino anterior
-            val i = prev?.let { keys.indexOf(it) } ?: -1
+            var i = prev?.let { keys.indexOf(it) } ?: -1
+            while (i + 1 < keys.size && keys[i + 1] !in rm) i++   // lo nuevo de aquí va primero, lo de allí detrás
             out.add(i + 1, y); keys.add(i + 1, k); prev = k
         }
         return out

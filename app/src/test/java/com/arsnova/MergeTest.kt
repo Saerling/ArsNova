@@ -52,6 +52,6 @@ class MergeTest {
 
     @Test fun sinBaseSeUneTodo() {
         val m = Merge.notebook(null, nb(page(1, s(1))), nb(page(1, s(2)), page(3)))
-        assertEquals(listOf(1L to listOf(2L, 1L), 3L to emptyList<Long>()), ids(m))
+        assertEquals(listOf(1L to listOf(1L, 2L), 3L to emptyList<Long>()), ids(m))
     }
 }
