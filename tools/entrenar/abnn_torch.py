@@ -121,9 +121,9 @@ class Red(torch.nn.Module):
                 else:
                     y = x; nd = x.dim() + len(axes)
                     for ax in sorted([ax + nd if ax < 0 else ax for ax in axes]): y = y.unsqueeze(ax)
-            elif op == "CONCAT": y = torch.cat(g, a.get("AXIS", 0))
-            elif op == "GATHER": y = torch.index_select(x, a.get("AXIS", 0), g[1].reshape(-1)).reshape(list(x.shape[:a.get("AXIS", 0)]) + list(g[1].shape) + list(x.shape[a.get("AXIS", 0) + 1:]))
-            elif op == "SHAPE": y = torch.tensor(list(x.shape), dtype=torch.int64)
+            elif op == "CONCAT": y = torch.cat([t.to(x.device) for t in g], a.get("AXIS", 0))
+            elif op == "GATHER": y = torch.index_select(x, a.get("AXIS", 0), g[1].reshape(-1).to(x.device)).reshape(list(x.shape[:a.get("AXIS", 0)]) + list(g[1].shape) + list(x.shape[a.get("AXIS", 0) + 1:]))
+            elif op == "SHAPE": y = torch.tensor(list(x.shape), dtype=torch.int64, device=x.device)
             elif op == "MAXPOOL":
                 pt, pl, pb, pr = a.get("PADS", [0, 0, 0, 0]); k = a["KERNEL"]
                 y = F.max_pool2d(F.pad(x, (pl, pr, pt, pb), value=-math.inf), k, a.get("STRIDES", k), ceil_mode=bool(a.get("CEIL", 0)))
