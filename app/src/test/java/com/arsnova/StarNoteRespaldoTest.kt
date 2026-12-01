@@ -1,6 +1,6 @@
 package com.arsnova
 
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import com.arsnova.data.Repo
 import com.arsnova.data.StarNote
 import org.junit.Assert.assertEquals
@@ -22,7 +22,7 @@ class StarNoteRespaldoTest {
     }
 
     @Test fun importaLaCopia() {
-        val repo = Repo(ApplicationProvider.getApplicationContext())
+        val repo = Repo(RuntimeEnvironment.getApplication())
         val t = runCatching { fixture().use { repo.importStarNote(it, "StarNote", 0) } }.onFailure { it.printStackTrace() }.getOrThrow()
         assertEquals(1, t.third)
     }
