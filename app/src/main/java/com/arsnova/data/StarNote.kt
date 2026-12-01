@@ -24,11 +24,11 @@ import java.util.zip.ZipInputStream
  */
 object StarNote {
     class Pendiente(val texto: String, val trazos: List<FloatArray>)
-    /** [imagenes]: archivo → bytes, para guardarlos junto al cuaderno (los ítems de imagen ya los nombran). */
+    /** [pdfs]: archivos temporales (los borra quien los usa). [imagenes]: archivo → bytes, para guardarlos junto al cuaderno (los ítems de imagen ya los nombran). */
     /** Página de PDF que hay que rasterizar como fondo [bg] (archivo del cuaderno): [pagina] de [pdf], con proporción [w]×[h]. */
     class FondoPdf(val bg: String, val pdf: String, val pagina: Int, val w: Float, val h: Float)
     class Resultado(val nb: Notebook, val pendientes: List<Pendiente>, val imagenes: Map<String, ByteArray> = emptyMap(),
-                    val pdfs: Map<String, ByteArray> = emptyMap(), val fondos: List<FondoPdf> = emptyList()) {
+                    val pdfs: Map<String, java.io.File> = emptyMap(), val fondos: List<FondoPdf> = emptyList()) {
         /** Calibración de presión sacada de tu escritura real (bolígrafo): (lo, hi) como en CalibrarPresion, o null. */
         val presion: Pair<Float, Float>? get() {
             val v = nb.pages.asSequence().flatMap { it.strokes.asSequence() }.filter { it.style == 0 && !it.hl }.flatMap { s -> (2 until s.pts.size step 3).asSequence().map { s.pts[it] } }
@@ -76,43 +76,57 @@ object StarNote {
      * Una nota suelta o una copia de seguridad completa de StarNote: varias notas en carpetas (una por id de documento)
      * y/o .note envueltos a cualquier profundidad. Se pasa a un archivo temporal para poder leerla una vez por nota.
      */
-    fun leerTodas(inp: InputStream, titulo: String? = null): List<Resultado> {
+    fun leerTodas(inp: InputStream, titulo: String? = null): List<Resultado> =
+        ArrayList<Resultado>().also { out -> cadaNota(inp, titulo) { out += it } }
+
+    /**
+     * Igual que [leerTodas] pero entrega las notas de una en una, para no tener en memoria toda la copia
+     * (una copia trae varios PDF de decenas de MB). Devuelve cuántas notas leyó.
+     */
+    fun cadaNota(inp: InputStream, titulo: String? = null, usar: (Resultado) -> Unit): Int {
         val tmp = java.io.File.createTempFile("starnote", ".zip")
+        val internas = ArrayList<java.io.File>()
         try {
             tmp.outputStream().use { inp.copyTo(it) }
             val docs = LinkedHashSet<String>()
             ZipInputStream(tmp.inputStream().buffered()).use { z -> while (true) { val e = z.nextEntry ?: break
                 val p = e.name.split('/'); if (p.size == 4 && p[1] == "note" && p[3] == "note_info") docs += p[0] } }
-            val out = ArrayList<Resultado>(); val internas = ArrayList<ByteArray>()
-            if (docs.size <= 1) tmp.inputStream().buffered().use { leer(it, titulo, internas)?.let(out::add) }
-            else docs.forEachIndexed { k, d -> tmp.inputStream().buffered().use { leer(it, null, internas, d, raiz = k == 0)?.let(out::add) } }
-            for (b in internas) out += leerTodas(ByteArrayInputStream(b), titulo)
-            return out.ifEmpty { error("No es una nota de StarNote (falta note_info)") }
-        } finally { tmp.delete() }
+            var n = 0
+            if (docs.size <= 1) tmp.inputStream().buffered().use { leer(it, titulo, internas)?.let { r -> usar(r); n++ } }
+            else docs.forEachIndexed { k, d -> tmp.inputStream().buffered().use { leer(it, null, internas, d, raiz = k == 0)?.let { r -> usar(r); n++ } } }
+            for (f in internas) n += f.inputStream().buffered().use { cadaNota(it, titulo, usar) }
+            if (n == 0) error("No es una nota de StarNote (falta note_info)")
+            return n
+        } finally { tmp.delete(); internas.forEach { it.delete() } }
     }
 
-    fun leer(inp: InputStream, titulo: String? = null): Resultado = leer(inp, titulo, ArrayList()) ?: error("No es una nota de StarNote (falta note_info)")
+    /** Contenido de una entrada: con su tamaño exacto si el zip lo dice (readBytes crece doblando y pide el doble de memoria). */
+    private fun bytes(z: ZipInputStream, e: java.util.zip.ZipEntry): ByteArray =
+        if (e.size in 0..Int.MAX_VALUE.toLong()) ByteArray(e.size.toInt()).also { b -> var o = 0; while (o < b.size) { val r = z.read(b, o, b.size - o); if (r < 0) break; o += r } }
+        else z.readBytes()
+
+    fun leer(inp: InputStream, titulo: String? = null): Resultado = leer(inp, titulo, ArrayList<java.io.File>()) ?: error("No es una nota de StarNote (falta note_info)")
 
     /** null si la copia no trae note_info propio; entonces los .note de dentro quedan en [internas]. */
-    private fun leer(inp: InputStream, titulo: String?, internas: MutableList<ByteArray>, solo: String? = null, raiz: Boolean = true): Resultado? {
-        val virt = HashMap<String, List<F>>(); val pdfs = HashMap<String, ByteArray>()
+    private fun leer(inp: InputStream, titulo: String?, internas: MutableList<java.io.File>, solo: String? = null, raiz: Boolean = true): Resultado? {
+        val virt = HashMap<String, List<F>>(); val pdfs = HashMap<String, java.io.File>()
         var info: ByteArray? = null; val shapes = HashMap<String, MutableList<ByteArray>>(); val pts = HashMap<String, HashMap<String, FloatArray>>()
         val plantillas = HashMap<String, String>(); var fts: ByteArray? = null; val recursos = HashMap<String, ByteArray>()
         ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
             val parts = e.name.split('/'); val rel = parts.drop(1)   // la primera carpeta es el id del documento
             if (solo != null && parts[0] != solo && !e.name.endsWith(".note", true)) continue
             when {
-                e.name.endsWith(".note", true) -> { if (solo == null || parts[0] == solo || (parts.size == 1 && raiz)) internas += z.readBytes() }
+                e.name.endsWith(".note", true) -> { if (solo == null || parts[0] == solo || (parts.size == 1 && raiz)) internas += java.io.File.createTempFile("starnote", ".note").also { f -> f.outputStream().use { z.copyTo(it) } } }
                 "stash" in parts -> {}
-                rel.size == 3 && rel[0] == "note" && rel[2] == "note_info" -> info = z.readBytes()
+                rel.size == 3 && rel[0] == "note" && rel[2] == "note_info" -> info = bytes(z, e)
                 rel.size == 2 && rel[0] == "shape" && rel[1].endsWith(".zip") -> { val page = rel[1].substringBefore('#')
-                    ZipInputStream(ByteArrayInputStream(z.readBytes())).use { zz -> while (zz.nextEntry != null) shapes.getOrPut(page) { mutableListOf() } += zz.readBytes() } }
-                rel.size == 3 && rel[0] == "point" && rel[2].endsWith("#points") -> pts.getOrPut(rel[1]) { HashMap() }.putAll(puntos(z.readBytes()))
-                e.name.endsWith(".template_json") -> plantillas[e.name.substringAfterLast('/').removeSuffix(".template_json")] = z.readBytes().toString(Charsets.UTF_8)
-                rel.size == 3 && rel[0] == "ftsContent" -> fts = z.readBytes()
-                rel.size == 3 && rel[0] == "resource" && rel[1] == "data" -> recursos[rel[2]] = z.readBytes()
-                rel.size == 3 && rel[0] == "resource" && rel[1] == "content" && rel[2].endsWith(".pdf", true) -> pdfs[rel[2]] = z.readBytes()
-                rel.size == 4 && rel[0] == "virtual" && rel[1] == "page" -> runCatching { for (m in pb(z.readBytes())) { val d = pb(m.b ?: continue); d.campo(1)?.s?.let { virt[it] = d } } }
+                    ZipInputStream(ByteArrayInputStream(bytes(z, e))).use { zz -> while (zz.nextEntry != null) shapes.getOrPut(page) { mutableListOf() } += zz.readBytes() } }
+                rel.size == 3 && rel[0] == "point" && rel[2].endsWith("#points") -> pts.getOrPut(rel[1]) { HashMap() }.putAll(puntos(bytes(z, e)))
+                e.name.endsWith(".template_json") -> plantillas[e.name.substringAfterLast('/').removeSuffix(".template_json")] = bytes(z, e).toString(Charsets.UTF_8)
+                rel.size == 3 && rel[0] == "ftsContent" -> fts = bytes(z, e)
+                rel.size == 3 && rel[0] == "resource" && rel[1] == "data" -> recursos[rel[2]] = bytes(z, e)
+                rel.size == 3 && rel[0] == "resource" && rel[1] == "content" && rel[2].endsWith(".pdf", true) -> pdfs[rel[2]] = java.io.File.createTempFile("starnote", ".pdf").also { f -> f.outputStream().use { z.copyTo(it) } }
+                rel.size == 4 && rel[0] == "virtual" && rel[1] == "page" -> runCatching { for (m in pb(bytes(z, e))) { val d = pb(m.b ?: continue); d.campo(1)?.s?.let { virt[it] = d } } }
             } } }
         val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: return null
         val name = ni.campo(6)?.s?.takeIf { it.isNotBlank() } ?: titulo ?: "StarNote"
@@ -172,6 +186,7 @@ object StarNote {
         }
         if (pages.isEmpty()) pages += Page(System.nanoTime(), Template.BLANK)
         val usados = fondos.mapTo(HashSet()) { it.pdf }
+        pdfs.filterKeys { it !in usados }.values.forEach { it.delete() }
         return Resultado(Notebook(nbId, name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes, imagenes, pdfs.filterKeys { it in usados }, fondos)
     }
 

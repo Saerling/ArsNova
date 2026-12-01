@@ -114,7 +114,7 @@ class Repo(private val ctx: Context) {
     /** Nota o copia de seguridad de StarNote (.note): un cuaderno nuevo por nota + frases reconocidas que quedan pendientes de revisar para entrenar. */
     fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Triple<String, Int, Int> {
         var primero: String? = null; var frases = 0; var n = 0
-        for (r in StarNote.leerTodas(inp, title)) { r.nb.cover = cover
+        StarNote.cadaNota(inp, title) { r -> r.nb.cover = cover
             r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
             fondosPdf(r)
             // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
@@ -126,9 +126,8 @@ class Repo(private val ctx: Context) {
 
     /** Páginas de StarNote hechas sobre un PDF: se rasteriza cada página usada como fondo, igual que importPdf. */
     private fun fondosPdf(r: StarNote.Resultado) {
-        for ((nombre, bytes) in r.pdfs) {
-            val tmp = File.createTempFile("starnote", ".pdf", ctx.cacheDir)
-            try { tmp.writeBytes(bytes)
+        for ((nombre, tmp) in r.pdfs) {
+            try {
                 android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> android.graphics.pdf.PdfRenderer(fd).use { pdf ->
                     for (f in r.fondos) { if (f.pdf != nombre || f.pagina !in 0 until pdf.pageCount) continue
                         runCatching { pdf.openPage(f.pagina).use { pg ->
