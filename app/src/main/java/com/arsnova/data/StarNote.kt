@@ -72,23 +72,37 @@ object StarNote {
     private val IGNORADOS = setOf(23, 33, 406657105)
 
     /** Lee todas las notas de una copia (normalmente una; las envueltas pueden traer varias). */
+    /**
+     * Una nota suelta o una copia de seguridad completa de StarNote: varias notas en carpetas (una por id de documento)
+     * y/o .note envueltos a cualquier profundidad. Se pasa a un archivo temporal para poder leerla una vez por nota.
+     */
     fun leerTodas(inp: InputStream, titulo: String? = null): List<Resultado> {
-        val internas = ArrayList<ByteArray>(); val r = leer(inp, titulo, internas)
-        return if (r != null) listOf(r) else internas.mapNotNull { b -> ByteArrayInputStream(b).use { leer(it, titulo, ArrayList()) } }
-            .ifEmpty { error("No es una nota de StarNote (falta note_info)") }
+        val tmp = java.io.File.createTempFile("starnote", ".zip")
+        try {
+            tmp.outputStream().use { inp.copyTo(it) }
+            val docs = LinkedHashSet<String>()
+            ZipInputStream(tmp.inputStream().buffered()).use { z -> while (true) { val e = z.nextEntry ?: break
+                val p = e.name.split('/'); if (p.size == 4 && p[1] == "note" && p[3] == "note_info") docs += p[0] } }
+            val out = ArrayList<Resultado>(); val internas = ArrayList<ByteArray>()
+            if (docs.size <= 1) tmp.inputStream().buffered().use { leer(it, titulo, internas)?.let(out::add) }
+            else docs.forEachIndexed { k, d -> tmp.inputStream().buffered().use { leer(it, null, internas, d, raiz = k == 0)?.let(out::add) } }
+            for (b in internas) out += leerTodas(ByteArrayInputStream(b), titulo)
+            return out.ifEmpty { error("No es una nota de StarNote (falta note_info)") }
+        } finally { tmp.delete() }
     }
 
     fun leer(inp: InputStream, titulo: String? = null): Resultado = leer(inp, titulo, ArrayList()) ?: error("No es una nota de StarNote (falta note_info)")
 
     /** null si la copia no trae note_info propio; entonces los .note de dentro quedan en [internas]. */
-    private fun leer(inp: InputStream, titulo: String?, internas: MutableList<ByteArray>): Resultado? {
+    private fun leer(inp: InputStream, titulo: String?, internas: MutableList<ByteArray>, solo: String? = null, raiz: Boolean = true): Resultado? {
         val virt = HashMap<String, List<F>>(); val pdfs = HashMap<String, ByteArray>()
         var info: ByteArray? = null; val shapes = HashMap<String, MutableList<ByteArray>>(); val pts = HashMap<String, HashMap<String, FloatArray>>()
         val plantillas = HashMap<String, String>(); var fts: ByteArray? = null; val recursos = HashMap<String, ByteArray>()
         ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
             val parts = e.name.split('/'); val rel = parts.drop(1)   // la primera carpeta es el id del documento
+            if (solo != null && parts[0] != solo && !e.name.endsWith(".note", true)) continue
             when {
-                parts.size == 1 && e.name.endsWith(".note", true) -> internas += z.readBytes()
+                e.name.endsWith(".note", true) -> { if (solo == null || parts[0] == solo || (parts.size == 1 && raiz)) internas += z.readBytes() }
                 "stash" in parts -> {}
                 rel.size == 3 && rel[0] == "note" && rel[2] == "note_info" -> info = z.readBytes()
                 rel.size == 2 && rel[0] == "shape" && rel[1].endsWith(".zip") -> { val page = rel[1].substringBefore('#')

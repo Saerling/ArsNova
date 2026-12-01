@@ -111,17 +111,17 @@ class Repo(private val ctx: Context) {
     }
 
     /** Importa un PDF: cada página se rasteriza como fondo anotable. Llamar fuera del hilo UI. */
-    /** Nota de StarNote (.note): cuaderno nuevo + frases reconocidas que quedan pendientes de revisar para entrenar. */
-    fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Pair<String, Int> {
-        var primero: String? = null; var frases = 0
+    /** Nota o copia de seguridad de StarNote (.note): un cuaderno nuevo por nota + frases reconocidas que quedan pendientes de revisar para entrenar. */
+    fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Triple<String, Int, Int> {
+        var primero: String? = null; var frases = 0; var n = 0
         for (r in StarNote.leerTodas(inp, title)) { r.nb.cover = cover
             r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
             fondosPdf(r)
             // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
             val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
             write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
-            primero = primero ?: r.nb.id; frases += r.pendientes.size }
-        return primero!! to frases
+            primero = primero ?: r.nb.id; frases += r.pendientes.size; n++ }
+        return Triple(primero!!, frases, n)
     }
 
     /** Páginas de StarNote hechas sobre un PDF: se rasteriza cada página usada como fondo, igual que importPdf. */

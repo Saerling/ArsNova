@@ -73,7 +73,7 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
             for (uri in uris) { val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Nota"
                 val id = runCatching { withContext(Dispatchers.IO) {
                     val head = ctx.contentResolver.openInputStream(uri)!!.use { ByteArray(4).also { b -> it.read(b) } }
-                    if (com.arsnova.data.StarNote.esNote(head)) ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; it.first }
+                    if (com.arsnova.data.StarNote.esNote(head)) ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; ok += it.third - 1; it.first }
                     else repo.importPdf(uri, name, CoverColors[2]) } }.getOrNull()
                 if (id != null) { ok++; last = id } else fallos++ }
             importing = false
