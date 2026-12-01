@@ -1,0 +1,60 @@
+{
+ "fecha": "2026-12-01T02:33:14+00:00",
+ "modelos": {
+  "formulas": {
+   "muestras": 301,
+   "metricas": [
+    "train 1626  valid 30  batches/epoch 51  downsample 4x",
+    "initialized from /content/trabajo/base.pt (epoch 0, CER nan%)",
+    "epoch 4  val_loss 0.5060  ExpRate 43.33%  CER 21.05%  (n=30)",
+    "new best CER 21.05% -> best.pt",
+    "epoch 5  val_loss 0.4865  ExpRate 43.33%  CER 20.79%  (n=30)",
+    "new best CER 20.79% -> best.pt"
+   ]
+  },
+  "figuras": {
+   "muestras": 102,
+   "metricas": [
+    "precisión antes: 0.0% (validación, 17 muestras)",
+    "época 1/30  pérdida 2.369  precisión 5.9%",
+    "época 28/30  pérdida 0.351  precisión 76.5%",
+    "época 29/30  pérdida 0.388  precisión 76.5%",
+    "época 30/30  pérdida 0.363  precisión 76.5%",
+    "guardado /content/trabajo/modelos/figuras.abnn  (mejor precisión 82.4%)"
+   ]
+  },
+  "texto": {
+   "muestras": 202,
+   "metricas": [
+    "errores por letra antes: 10.0%  (validación, 25 renglones)",
+    "época 1/10  pérdida 0.640  errores por letra 7.5%",
+    "época 8/10  pérdida 0.135  errores por letra 3.6%",
+    "época 9/10  pérdida 0.147  errores por letra 4.1%",
+    "época 10/10  pérdida 0.156  errores por letra 3.6%",
+    "guardado /content/trabajo/modelos/texto.abnn + .json  (errores por letra 3.0%)"
+   ]
+  }
+ },
+ "sin_entrenar": [
+  "decisor (0 muestras, hacen falta 30)"
+ ],
+ "archivos": {
+  "figuras.abnn": {
+   "bytes": 421158,
+   "sha256": "f784ad1150d6c5dc"
+  },
+  "math_ink.ablm": {
+   "bytes": 15549904,
+   "sha256": "d0a9da2c4e052609"
+  },
+  "texto.abnn": {
+   "bytes": 12091777,
+   "sha256": "2fd542885acb5230"
+  },
+  "texto.json": {
+   "bytes": 953,
+   "sha256": "13a93ce9cf2fa3a3"
+  }
+ },
+ "app": "54a73f9"
+}
