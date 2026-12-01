@@ -149,7 +149,8 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                             if (ars) { ctx.contentResolver.openInputStream(uri)!!.use { repo.importZip(it) }; "Copia restaurada" }
                             else { val n = ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, "StarNote", CoverColors[0]) }.third
                                 "Importadas $n notas de StarNote" } } }
-                            .getOrDefault("Ese archivo no es una copia de ArsNova ni de StarNote"); busy = null
+                            .getOrElse { android.util.Log.e("ArsNova", "restaurar", it)
+                                "No se pudo restaurar: ${it.javaClass.simpleName}${it.message?.let { m -> " · $m" } ?: ""}" }; busy = null
                         android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } } }
                 ListItem({ Text("Exportar todo") }, supportingContent = { Text(busy ?: "Guarda todos tus cuadernos en un archivo .zip (tus notas solo viven en esta tablet)") },
                     modifier = Modifier.clickable(enabled = busy == null) { save.launch("ArsNova-copia.zip") })
