@@ -17,12 +17,18 @@ import java.util.zip.ZipInputStream
  * - template/json/<página>.template_json: color del papel y cuadrícula.
  * - ftsContent/pb/…: el texto que StarNote reconoció, por región, con una caja por letra. Sirve para el buscador y
  *   como borrador de muestras de texto (se revisan antes de entrenar: viene en minúscula y con errores).
- * Se ignoran stash/ (historial de deshacer) y los trazos con el campo 15 = 1 (borrados).
+ * - virtual/page/pb/…: por página, su contenido (import_pdf: archivo en resource/content/ e índice de página) y su caja.
+ * - Algunas copias vienen envueltas: un zip con otro .note dentro (y userData/ con la portada); se abre el de dentro.
+ * Se ignoran stash/ (historial de deshacer), los trazos con el campo 15 = 1 (borrados), tablas (406657105),
+ * audio (23) y enlaces (33).
  */
 object StarNote {
     class Pendiente(val texto: String, val trazos: List<FloatArray>)
     /** [imagenes]: archivo → bytes, para guardarlos junto al cuaderno (los ítems de imagen ya los nombran). */
-    class Resultado(val nb: Notebook, val pendientes: List<Pendiente>, val imagenes: Map<String, ByteArray> = emptyMap()) {
+    /** Página de PDF que hay que rasterizar como fondo [bg] (archivo del cuaderno): [pagina] de [pdf], con proporción [w]×[h]. */
+    class FondoPdf(val bg: String, val pdf: String, val pagina: Int, val w: Float, val h: Float)
+    class Resultado(val nb: Notebook, val pendientes: List<Pendiente>, val imagenes: Map<String, ByteArray> = emptyMap(),
+                    val pdfs: Map<String, ByteArray> = emptyMap(), val fondos: List<FondoPdf> = emptyList()) {
         /** Calibración de presión sacada de tu escritura real (bolígrafo): (lo, hi) como en CalibrarPresion, o null. */
         val presion: Pair<Float, Float>? get() {
             val v = nb.pages.asSequence().flatMap { it.strokes.asSequence() }.filter { it.style == 0 && !it.hl }.flatMap { s -> (2 until s.pts.size step 3).asSequence().map { s.pts[it] } }
@@ -63,12 +69,26 @@ object StarNote {
     private class Trazo(val id: String, val mod: Long, val color: Int, val ancho: Float, val tipo: Int, val creado: Long,
         val geo: String?, val matriz: FloatArray?, val recurso: String?, val caja: String?)
 
-    fun leer(inp: InputStream, titulo: String? = null): Resultado {
+    private val IGNORADOS = setOf(23, 33, 406657105)
+
+    /** Lee todas las notas de una copia (normalmente una; las envueltas pueden traer varias). */
+    fun leerTodas(inp: InputStream, titulo: String? = null): List<Resultado> {
+        val internas = ArrayList<ByteArray>(); val r = leer(inp, titulo, internas)
+        return if (r != null) listOf(r) else internas.mapNotNull { b -> ByteArrayInputStream(b).use { leer(it, titulo, ArrayList()) } }
+            .ifEmpty { error("No es una nota de StarNote (falta note_info)") }
+    }
+
+    fun leer(inp: InputStream, titulo: String? = null): Resultado = leer(inp, titulo, ArrayList()) ?: error("No es una nota de StarNote (falta note_info)")
+
+    /** null si la copia no trae note_info propio; entonces los .note de dentro quedan en [internas]. */
+    private fun leer(inp: InputStream, titulo: String?, internas: MutableList<ByteArray>): Resultado? {
+        val virt = HashMap<String, List<F>>(); val pdfs = HashMap<String, ByteArray>()
         var info: ByteArray? = null; val shapes = HashMap<String, MutableList<ByteArray>>(); val pts = HashMap<String, HashMap<String, FloatArray>>()
         val plantillas = HashMap<String, String>(); var fts: ByteArray? = null; val recursos = HashMap<String, ByteArray>()
         ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
             val parts = e.name.split('/'); val rel = parts.drop(1)   // la primera carpeta es el id del documento
             when {
+                parts.size == 1 && e.name.endsWith(".note", true) -> internas += z.readBytes()
                 "stash" in parts -> {}
                 rel.size == 3 && rel[0] == "note" && rel[2] == "note_info" -> info = z.readBytes()
                 rel.size == 2 && rel[0] == "shape" && rel[1].endsWith(".zip") -> { val page = rel[1].substringBefore('#')
@@ -77,20 +97,30 @@ object StarNote {
                 e.name.endsWith(".template_json") -> plantillas[e.name.substringAfterLast('/').removeSuffix(".template_json")] = z.readBytes().toString(Charsets.UTF_8)
                 rel.size == 3 && rel[0] == "ftsContent" -> fts = z.readBytes()
                 rel.size == 3 && rel[0] == "resource" && rel[1] == "data" -> recursos[rel[2]] = z.readBytes()
+                rel.size == 3 && rel[0] == "resource" && rel[1] == "content" && rel[2].endsWith(".pdf", true) -> pdfs[rel[2]] = z.readBytes()
+                rel.size == 4 && rel[0] == "virtual" && rel[1] == "page" -> runCatching { for (m in pb(z.readBytes())) { val d = pb(m.b ?: continue); d.campo(1)?.s?.let { virt[it] = d } } }
             } } }
-        val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: error("No es una nota de StarNote (falta note_info)")
+        val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: return null
         val name = ni.campo(6)?.s?.takeIf { it.isNotBlank() } ?: titulo ?: "StarNote"
         val js = runCatching { Json.parseToJsonElement(ni.campo(12)!!.s).jsonObject }.getOrNull()
-        val defW = js?.get("defaultPageRect")?.jsonObject?.get("right")?.jsonPrimitive?.floatOrNull ?: 2100f
-        val defH = js?.get("defaultPageRect")?.jsonObject?.get("bottom")?.jsonPrimitive?.floatOrNull ?: 2970f
+        val defW = js?.get("defaultPageRect")?.jsonObject?.get("right")?.jsonPrimitive?.floatOrNull?.takeIf { it > 1 } ?: 2100f
+        val defH = js?.get("defaultPageRect")?.jsonObject?.get("bottom")?.jsonPrimitive?.floatOrNull?.takeIf { it > 1 } ?: 2970f
+        val nbId = java.util.UUID.randomUUID().toString(); val fondos = ArrayList<FondoPdf>()
+        fun caja(j: String?) = j?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+            ?.let { (it["right"]?.jsonPrimitive?.floatOrNull ?: 0f) - (it["left"]?.jsonPrimitive?.floatOrNull ?: 0f) to (it["bottom"]?.jsonPrimitive?.floatOrNull ?: 0f) - (it["top"]?.jsonPrimitive?.floatOrNull ?: 0f) }
+            ?.takeIf { it.first > 1 && it.second > 1 }
         val orden = runCatching { Json.parseToJsonElement(ni.campo(20)!!.s).jsonObject["pageNameList"]!!.jsonArray.map { it.jsonPrimitive.content } }.getOrNull()
             ?.takeIf { it.isNotEmpty() } ?: shapes.keys.sorted()
         val textos = fts?.let { leerFts(it) } ?: emptyMap()
         val pendientes = ArrayList<Pendiente>(); val pages = ArrayList<Page>(); val imagenes = HashMap<String, ByteArray>()
         for (pid in orden) {
             val pi = js?.get("pageInfoMap")?.jsonObject?.get(pid)?.jsonObject
-            val W = pi?.get("width")?.jsonPrimitive?.floatOrNull ?: defW; val H = pi?.get("height")?.jsonPrimitive?.floatOrNull ?: defH
-            val k = minOf(Ink.PAGE_W / W, Ink.PAGE_H / H); val ox = (Ink.PAGE_W - W * k) / 2
+            // tamaño: el de la página; si viene en 0 (pasa en páginas de PDF), la caja de virtual/page; si no, el del documento
+            val vp = virt[pid]; val vc = caja(vp?.campo(6)?.s)
+            val W = pi?.get("width")?.jsonPrimitive?.floatOrNull?.takeIf { it > 1 } ?: vc?.first ?: defW
+            val H = pi?.get("height")?.jsonPrimitive?.floatOrNull?.takeIf { it > 1 } ?: vc?.second ?: defH
+            // centrada en los dos ejes, igual que Ink dibuja el fondo (así la tinta cae justo sobre el PDF)
+            val k = minOf(Ink.PAGE_W / W, Ink.PAGE_H / H); val ox = (Ink.PAGE_W - W * k) / 2; val oy = (Ink.PAGE_H - H * k) / 2
             // un trazo puede aparecer en varias versiones del archivo de trazos: gana la más reciente
             val tr = HashMap<String, Trazo>(); val borrados = HashSet<String>()
             for (b in shapes[pid].orEmpty()) for (m in pb(b)) { val d = pb(m.b ?: continue); val id = d.campo(1)?.s ?: continue
@@ -101,15 +131,19 @@ object StarNote {
                     d.campo(20)?.s, mat, d.campo(14)?.s, d.campo(7)?.s)
                 if ((tr[id]?.mod ?: Long.MIN_VALUE) <= t.mod) tr[id] = t }
             val pp = pts[pid].orEmpty(); val page = Page(System.nanoTime() + pages.size, Template.BLANK)
+            if (vp?.campo(9)?.s == "import_pdf") { val f = vp.campo(10)?.s?.substringAfterLast('/')
+                val idx = runCatching { Json.parseToJsonElement(vp.campo(11)!!.s).jsonObject["pageIndex"]!!.jsonPrimitive.int }.getOrNull()
+                if (f != null && idx != null && f in pdfs) { page.bg = "$nbId-sn${pages.size}.jpg"; fondos += FondoPdf(page.bg!!, f, idx, W, H) } }
             for (t in tr.values.sortedBy { it.creado }) {
-                fun pagina(src: FloatArray) = FloatArray(src.size).also { p -> for (i in src.indices step 3) { p[i] = src[i] * k + ox; p[i + 1] = src[i + 1] * k; p[i + 2] = src[i + 2] } }
+                if (t.tipo in IGNORADOS) continue
+                fun pagina(src: FloatArray) = FloatArray(src.size).also { p -> for (i in src.indices step 3) { p[i] = src[i] * k + ox; p[i + 1] = src[i + 1] * k + oy; p[i + 2] = src[i + 2] } }
                 val nid = System.nanoTime() + page.strokes.size + page.items.size
                 if (t.tipo == 19) { // imagen pegada
                     val nombre = t.recurso?.let { runCatching { Json.parseToJsonElement(it).jsonObject["relativePath"]!!.jsonPrimitive.content.trim('/') }.getOrNull() }
                     val bytes = nombre?.let { recursos[it] }; val r = t.caja?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
                     if (bytes != null && r != null) { val f = "sn-$nid-$nombre"; imagenes[f] = bytes
-                        val l = r["left"]!!.jsonPrimitive.float * k + ox; val tp = r["top"]!!.jsonPrimitive.float * k
-                        page.items += Item(nid, 1, l, tp, (r["right"]!!.jsonPrimitive.float * k + ox) - l, r["bottom"]!!.jsonPrimitive.float * k - tp, file = f) }
+                        val l = r["left"]!!.jsonPrimitive.float * k + ox; val tp = r["top"]!!.jsonPrimitive.float * k + oy
+                        page.items += Item(nid, 1, l, tp, (r["right"]!!.jsonPrimitive.float * k + ox) - l, r["bottom"]!!.jsonPrimitive.float * k + oy - tp, file = f) }
                     continue }
                 if (t.tipo == 40 && t.geo != null) { val g = StarNoteFiguras.leer(t.geo, t.matriz) ?: continue
                     page.strokes += Stroke(nid, g.color, (g.ancho * k).coerceIn(0.6f, 60f), false, pagina(g.pts), t.creado, if (g.discontinua) 13 else 4, fill = g.relleno); continue }
@@ -117,13 +151,14 @@ object StarNote {
                 val alpha = t.color ushr 24; val hl = t.tipo == 15 || alpha in 1..0xEF
                 page.strokes += Stroke(nid, if (alpha == 0) t.color or 0xFF000000.toInt() else t.color, (t.ancho * k).coerceIn(0.6f, 60f), hl, pagina(src), t.creado, estilo(t.tipo)) }
             plantillas[pid]?.let { aplicarPlantilla(page, it, k) }
-            textos[pid]?.let { regs -> page.lines = regs.map { (txt, r) -> OcrLine(txt, r[0] * k + ox, r[1] * k, r[2] * k + ox, r[3] * k) }; page.ocr = regs.joinToString(" ") { it.first }
-                pendientes += frases(regs, page.strokes, k, ox) }
-            // la portada de StarNote es una imagen de plantilla sin tinta: no se trae una hoja vacía
-            if (page.strokes.isNotEmpty() || page.lines.isNotEmpty() || pages.isNotEmpty()) pages += page
+            textos[pid]?.let { regs -> page.lines = regs.map { (txt, r) -> OcrLine(txt, r[0] * k + ox, r[1] * k + oy, r[2] * k + ox, r[3] * k + oy) }; page.ocr = regs.joinToString(" ") { it.first }
+                pendientes += frases(regs, page.strokes, k, ox, oy) }
+            // la portada de StarNote es una imagen de plantilla sin tinta: no se trae una hoja vacía (las de PDF sí)
+            if (page.strokes.isNotEmpty() || page.lines.isNotEmpty() || page.bg != null || pages.isNotEmpty()) pages += page
         }
         if (pages.isEmpty()) pages += Page(System.nanoTime(), Template.BLANK)
-        return Resultado(Notebook(java.util.UUID.randomUUID().toString(), name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes, imagenes)
+        val usados = fondos.mapTo(HashSet()) { it.pdf }
+        return Resultado(Notebook(nbId, name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes, imagenes, pdfs.filterKeys { it in usados }, fondos)
     }
 
     private fun aplicarPlantilla(page: Page, json: String, k: Float) = runCatching {
@@ -151,7 +186,7 @@ object StarNote {
     }
 
     /** Parte cada región reconocida en renglones (con las cajas por letra) y junta los trazos de cada renglón. */
-    private fun frases(regs: List<Pair<String, FloatArray>>, strokes: List<Stroke>, k: Float, ox: Float): List<Pendiente> {
+    private fun frases(regs: List<Pair<String, FloatArray>>, strokes: List<Stroke>, k: Float, ox: Float, oy: Float): List<Pendiente> {
         val out = ArrayList<Pendiente>(); val usados = HashSet<Stroke>()
         val rs = regiones.values.flatten().filter { r -> regs.any { it.first == r.texto && it.second.contentEquals(r.caja) } }
         for (r in rs) { val chars = r.texto.filter { !it.isWhitespace() }; if (r.letras.size != chars.length || chars.isEmpty()) continue
@@ -162,7 +197,7 @@ object StarNote {
                 if (cur == null || (b[1] + b[3]) / 2 > cur[3] + 0.2f * h || b[0] < cur[0] - 2 * h && (b[1] + b[3]) / 2 > (cur[1] + cur[3]) / 2) lineas += StringBuilder().append(c) to b.copyOf()
                 else { lineas.last().first.append(c); cur[0] = minOf(cur[0], b[0]); cur[1] = minOf(cur[1], b[1]); cur[2] = maxOf(cur[2], b[2]); cur[3] = maxOf(cur[3], b[3]) } }
             for ((sb, c) in lineas) { val txt = sb.toString().trim(); if (txt.count { it.isLetter() } < 3) continue
-                val h = c[3] - c[1]; val l = c[0] * k + ox - 0.15f * h * k; val t = c[1] * k - 0.2f * h * k; val rr = c[2] * k + ox + 0.15f * h * k; val bb = c[3] * k + 0.2f * h * k
+                val h = c[3] - c[1]; val l = c[0] * k + ox - 0.15f * h * k; val t = c[1] * k + oy - 0.2f * h * k; val rr = c[2] * k + ox + 0.15f * h * k; val bb = c[3] * k + oy + 0.2f * h * k
                 val ink = strokes.filter { s -> !s.hl && s !in usados && s.bounds.let { b -> b.centerX() in l..rr && b.centerY() in t..bb && b.height() < 3f * h * k } }
                 if (ink.isEmpty()) continue; usados += ink
                 out += Pendiente(txt, Muestras.xy(ink)) } }

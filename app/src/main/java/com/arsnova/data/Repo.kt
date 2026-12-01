@@ -113,12 +113,33 @@ class Repo(private val ctx: Context) {
     /** Importa un PDF: cada página se rasteriza como fondo anotable. Llamar fuera del hilo UI. */
     /** Nota de StarNote (.note): cuaderno nuevo + frases reconocidas que quedan pendientes de revisar para entrenar. */
     fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Pair<String, Int> {
-        val r = StarNote.leer(inp, title); r.nb.cover = cover
-        r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
-        // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
-        val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
-        write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
-        return r.nb.id to r.pendientes.size
+        var primero: String? = null; var frases = 0
+        for (r in StarNote.leerTodas(inp, title)) { r.nb.cover = cover
+            r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
+            fondosPdf(r)
+            // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
+            val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
+            write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
+            primero = primero ?: r.nb.id; frases += r.pendientes.size }
+        return primero!! to frases
+    }
+
+    /** Páginas de StarNote hechas sobre un PDF: se rasteriza cada página usada como fondo, igual que importPdf. */
+    private fun fondosPdf(r: StarNote.Resultado) {
+        for ((nombre, bytes) in r.pdfs) {
+            val tmp = File.createTempFile("sn", ".pdf", ctx.cacheDir)
+            try { tmp.writeBytes(bytes)
+                android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> android.graphics.pdf.PdfRenderer(fd).use { pdf ->
+                    for (f in r.fondos) { if (f.pdf != nombre || f.pagina !in 0 until pdf.pageCount) continue
+                        runCatching { pdf.openPage(f.pagina).use { pg ->
+                            val w = 2106; val h = (w * f.h / f.w).toInt().coerceIn(1, 6000)
+                            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.WHITE)
+                            pg.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            File(dir, f.bg).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } } } } }
+            } catch (_: Exception) { } finally { tmp.delete() }
+        }
+        // si un fondo no se pudo hacer, la página queda en blanco en vez de apuntar a un archivo que no existe
+        r.nb.pages.forEach { p -> if (p.bg != null && r.fondos.any { it.bg == p.bg } && !File(dir, p.bg!!).exists()) p.bg = null }
     }
 
     fun importPdf(uri: android.net.Uri, title: String, cover: Int): String {
