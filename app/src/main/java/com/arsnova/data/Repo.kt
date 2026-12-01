@@ -127,7 +127,7 @@ class Repo(private val ctx: Context) {
     /** Páginas de StarNote hechas sobre un PDF: se rasteriza cada página usada como fondo, igual que importPdf. */
     private fun fondosPdf(r: StarNote.Resultado) {
         for ((nombre, bytes) in r.pdfs) {
-            val tmp = File.createTempFile("sn", ".pdf", ctx.cacheDir)
+            val tmp = File.createTempFile("starnote", ".pdf", ctx.cacheDir)
             try { tmp.writeBytes(bytes)
                 android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> android.graphics.pdf.PdfRenderer(fd).use { pdf ->
                     for (f in r.fondos) { if (f.pdf != nombre || f.pagina !in 0 until pdf.pageCount) continue
