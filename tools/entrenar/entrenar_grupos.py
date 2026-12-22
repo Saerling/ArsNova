@@ -87,8 +87,8 @@ epochs = a.epochs or (12 if a.tarea == "decisor" else 30)
 lr = 3e-4 if a.tarea == "decisor" else 1e-3
 opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-3)
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=epochs * math.ceil(len(Xtr[3]) / 32))
-# clases desparejas: cada una pesa lo mismo
-cnt = torch.bincount(Xtr[3], minlength=len(clases)).float(); peso = (cnt.sum() / (cnt.clamp(min=1) * len(clases))).to(dev)
+# clases desparejas: cada una pesa lo mismo; una clase sin muestras pesa 0 (si no, el entrenamiento diverge)
+cnt = torch.bincount(Xtr[3], minlength=len(clases)).float(); peso = torch.where(cnt > 0, cnt.sum() / (cnt.clamp(min=1) * (cnt > 0).sum()), torch.zeros_like(cnt)).to(dev)
 mejor, estado = -1.0, None
 for ep in range(epochs):
     net.train(); perm = torch.randperm(len(Xtr[3]))
