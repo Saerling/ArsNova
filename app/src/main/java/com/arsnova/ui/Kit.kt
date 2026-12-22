@@ -34,6 +34,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.unit.dp
 import com.arsnova.ui.mochy.AppSwitch
 import com.arsnova.ui.mochy.SmoothCornerShape
@@ -61,12 +64,12 @@ fun Modifier.bounceClick(enabled: Boolean = true, scale: Float = 0.9f, role: Rol
 
 @Composable
 fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
-    Box(modifier.size(44.dp).alpha(if (enabled) 1f else 0.32f).bounceClick(enabled, 0.82f, Role.Button, onClick), contentAlignment = Alignment.Center) { content() }
+    Box(modifier.size(48.dp).alpha(if (enabled) 1f else 0.32f).bounceClick(enabled, 0.82f, Role.Button, onClick), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
 fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.alpha(if (enabled) 1f else 0.38f).bounceClick(enabled, 0.93f, Role.Button, onClick).clip(CircleShape).padding(horizontal = 14.dp, vertical = 10.dp),
+    Row(modifier.alpha(if (enabled) 1f else 0.38f).bounceClick(enabled, 0.93f, Role.Button, onClick).clip(CircleShape).defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelLarge, LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
     }
@@ -75,15 +78,18 @@ fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 /** Botón principal: cápsula con el color del texto (blanca en oscuro, negra en claro). */
 @Composable
 fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = CircleShape, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.alpha(if (enabled) 1f else 0.38f).bounceClick(enabled, 0.93f, Role.Button, onClick).clip(shape).background(Ars.Text).defaultMinSize(minHeight = 44.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+    Row(modifier.alpha(if (enabled) 1f else 0.38f).bounceClick(enabled, 0.93f, Role.Button, onClick).clip(shape).background(Ars.Text).defaultMinSize(minHeight = 48.dp).padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelLarge, LocalContentColor provides Ars.Bg) { content() }
     }
 }
 
 @Composable
-fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    if (fxOn("switch")) InterruptorCoss(checked, if (enabled) onCheckedChange else null, modifier, Brand) else AppSwitch(checked, onCheckedChange, modifier, enabled)
+fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val v = androidx.compose.ui.platform.LocalView.current
+    val cambia: ((Boolean) -> Unit)? = onCheckedChange?.let { f -> { on: Boolean -> v.tacto(Tacto.ENCENDER); f(on) } }
+    if (fxOn("switch")) InterruptorCoss(checked, if (enabled) cambia else null, modifier, Ars.Accent) else AppSwitch(checked, cambia, modifier, enabled)
+}
 
 @Composable
 fun HorizontalDivider(modifier: Modifier = Modifier, color: Color = Ars.Line) =
@@ -91,7 +97,7 @@ fun HorizontalDivider(modifier: Modifier = Modifier, color: Color = Ars.Line) =
 
 @Composable
 fun DropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
-    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = squircle(22), containerColor = Ars.Sheet,
+    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = squircle(24), containerColor = Ars.Sheet,
         tonalElevation = 0.dp, shadowElevation = 14.dp, border = BorderStroke(1.dp, Ars.GlassBorder), content = content)
 
 /** Diálogo como hoja de Mochy: tarjeta de esquinas continuas que entra con un leve aumento, acciones en píldora. */
@@ -101,8 +107,8 @@ fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> U
     androidx.compose.ui.window.Dialog(onDismissRequest) {
         val a = remember { androidx.compose.animation.core.Animatable(0f) }
         androidx.compose.runtime.LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f)) }
-        androidx.compose.material3.Surface(modifier.alpha(a.value.coerceIn(0f, 1f)).scale(0.92f + 0.08f * a.value), shape = squircle(30), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
-            androidx.compose.foundation.layout.Column(Modifier.estiloDialogoFx().padding(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 12.dp)) {
+        androidx.compose.material3.Surface(modifier.alpha(a.value.coerceIn(0f, 1f)).scale(0.92f + 0.08f * a.value), shape = squircle(32), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
+            androidx.compose.foundation.layout.Column(Modifier.estiloDialogoFx().padding(start = 24.dp, end = 16.dp, top = 24.dp, bottom = 12.dp)) {
                 if (title != null) CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleLarge, LocalContentColor provides Ars.Text) { title() }
                 if (text != null) Box(Modifier.padding(top = if (title != null) 12.dp else 0.dp).weight(1f, fill = false)) {
                     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium, LocalContentColor provides Ars.Text) { text() } }
@@ -115,7 +121,7 @@ fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> U
 @Composable
 fun DropdownMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null, enabled: Boolean = true) {
-    Row(modifier.padding(horizontal = 6.dp).clip(squircle(14)).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f).defaultMinSize(minWidth = 190.dp).padding(horizontal = 12.dp, vertical = 11.dp),
+    Row(modifier.padding(horizontal = 8.dp).clip(squircle(16)).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f).defaultMinSize(minWidth = 190.dp, minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (leadingIcon != null) { Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { leadingIcon() }; androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp)) }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) { Box(Modifier.weight(1f, fill = trailingIcon != null)) { text() } }
@@ -126,13 +132,14 @@ fun DropdownMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier
 /** Selector de opciones: pista en píldora y la opción elegida invertida (como las pestañas activas de Mochy). */
 @Composable
 fun SingleChoiceSegmentedButtonRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.clip(squircle(15)).background(Ars.PillFill).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(modifier.clip(CircleShape).background(Ars.PillFill).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 
 @Composable
 fun RowScope.SegmentedButton(selected: Boolean, onClick: () -> Unit, shape: Shape, modifier: Modifier = Modifier, label: @Composable () -> Unit) {
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) Ars.Text else Color.Transparent, androidx.compose.animation.core.tween(180), label = "seg")
-    val fg by androidx.compose.animation.animateColorAsState(if (selected) Ars.Bg else Ars.Text, androidx.compose.animation.core.tween(180), label = "segT")
-    Box(modifier.weight(1f).bounceClick(scale = 0.95f, onClick = onClick).clip(squircle(12)).background(bg).padding(horizontal = 8.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) Ars.Text else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "seg")
+    val fg by androidx.compose.animation.animateColorAsState(if (selected) Ars.Bg else Ars.Text, androidx.compose.animation.core.spring(stiffness = 600f), label = "segT")
+    val v = androidx.compose.ui.platform.LocalView.current
+    Box(modifier.weight(1f).bounceClick(scale = 0.95f, onClick = { v.tacto(Tacto.ELEGIR); onClick() }).clip(CircleShape).background(bg).padding(horizontal = 4.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelLarge, LocalContentColor provides fg) { label() } }
 }
 
@@ -146,3 +153,32 @@ class DragOrder {
 fun Modifier.dragOrder(st: DragOrder, pos: Int, n: Int, vertical: Boolean, onStart: () -> Unit = {}, onMove: (Int, Int) -> Unit): Modifier = pointerInput(pos, n) {
     detectDragGesturesAfterLongPress(onDragStart = { st.from = pos; st.off = 0f; onStart() },
         onDragEnd = { val f = st.from; val t = st.target(n); st.from = -1; if (f >= 0 && t != f) onMove(f, t) }, onDragCancel = { st.from = -1 }) { ch, d -> ch.consume(); st.off += if (vertical) d.y else d.x } }
+
+/** Cada vibración significa algo. */
+enum class Tacto { ELEGIR, ENCENDER, LIMITE, GUARDAR, ERROR }
+
+fun android.view.View.tacto(t: Tacto) {
+    val h = android.view.HapticFeedbackConstants.CLOCK_TICK
+    val nuevo = android.os.Build.VERSION.SDK_INT >= 30
+    performHapticFeedback(when (t) {
+        Tacto.ELEGIR -> h
+        Tacto.ENCENDER -> android.view.HapticFeedbackConstants.CONTEXT_CLICK
+        Tacto.LIMITE -> android.view.HapticFeedbackConstants.LONG_PRESS
+        Tacto.GUARDAR -> if (nuevo) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CONTEXT_CLICK
+        Tacto.ERROR -> if (nuevo) android.view.HapticFeedbackConstants.REJECT else android.view.HapticFeedbackConstants.LONG_PRESS
+    })
+}
+
+/** El indicador de carga de todas las apps: puntos en órbita. */
+@Composable
+fun Orbita(modifier: Modifier = Modifier.size(22.dp)) {
+    val giro by androidx.compose.animation.core.rememberInfiniteTransition(label = "orbita").animateFloat(0f, 6.2832f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "giro")
+    val centro = Ars.Text; val acento = Ars.Accent
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = "Cargando" }) {
+        val r = size.minDimension / 2
+        fun punto(a: Float, d: Float, t: Float, c: Color) = drawCircle(c, r * t, androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(a) * r * d, center.y + kotlin.math.sin(a) * r * d))
+        drawCircle(centro, r * 0.2f)
+        punto(giro, 0.78f, 0.2f, acento); punto(giro + 2.6f, 0.56f, 0.13f, centro)
+    }
+}

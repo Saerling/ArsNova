@@ -70,7 +70,7 @@ En blanco, rayado, cuadrícula, puntos, Cornell, con margen, caligrafía, tareas
 Figuras perfectas al mantener el trazo quieto, lazo para mover, recolorear o borrar, cuadros de texto e imágenes, rechazo de palma con modo "solo lápiz", gestos con dos y tres dedos, papelera, copia de seguridad en `.zip` e IA opcional para resúmenes, en el dispositivo o con tu propia clave.
 
 ### ✨ Personalización
-Estética monocroma de Mochy Music (Inter, esquinas continuas, rebote al pulsar), transparencia del vidrio y una **biblioteca de animaciones y funciones** que activas una a una, cada una con su vista previa.
+Blanco y negro (con Nord opcional), Geist e Instrument Serif, esquinas continuas, rebote al pulsar), transparencia del vidrio y una **biblioteca de animaciones y funciones** que activas una a una, cada una con su vista previa.
 
 <p align="center">
   <img src="docs/capturas/wheel-pens.jpg" width="32%" alt="Rueda de lápices">

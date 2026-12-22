@@ -28,68 +28,83 @@ import com.arsnova.ui.mochy.RoundedHighlight
 /** Personalización (Ajustes → Personalización): se guarda en las preferencias y toda la interfaz la lee de aquí. */
 object Look {
     /** Opacidad del cristal de barras y paneles flotantes (más bajo = más translúcido). */
-    var glass by androidx.compose.runtime.mutableFloatStateOf(0.86f)
+    var glass by androidx.compose.runtime.mutableFloatStateOf(0.92f)
     /** 0 = superelipse de Mochy, 1 = continuas de BitChord, 2 = redondas clásicas. */
     var corners by androidx.compose.runtime.mutableIntStateOf(0)
     var bounce by mutableStateOf(true)
     /** Mesa bajo la hoja: 0 según el tema, 1 clara, 2 oscura. */
     var desk by androidx.compose.runtime.mutableIntStateOf(0)
-    fun load(p: android.content.SharedPreferences) { glass = p.getFloat("lookGlass", 0.86f); corners = p.getInt("lookCorners", 0); bounce = p.getBoolean("lookBounce", true); desk = p.getInt("lookDesk", 0) }
+    fun load(p: android.content.SharedPreferences) { glass = p.getFloat("lookGlass", 0.92f); corners = p.getInt("lookCorners", 0); bounce = p.getBoolean("lookBounce", true); desk = p.getInt("lookDesk", 0) }
     fun save(p: android.content.SharedPreferences) = p.edit().putFloat("lookGlass", glass).putInt("lookCorners", corners).putBoolean("lookBounce", bounce).putInt("lookDesk", desk).apply()
 }
 
+/** Los tres juegos de color: blanco y negro (noche y día) y Nord como opcional. */
+private class Paleta(val bg: Long, val card: Long, val high: Long, val sheet: Long, val text: Long, val muted: Long, val line: Long, val accent: Long, val desk: Long)
+private val Noche = Paleta(0xFF000000, 0xFF141416, 0xFF1D1D21, 0xFF161618, 0xFFF4F2EC, 0xFFA2A2A8, 0xFF2A2A2E, 0xFFB3A7E0, 0xFF000000)
+private val Dia = Paleta(0xFFF4F2EC, 0xFFFBFAF6, 0xFFEBE8DF, 0xFFFBFAF6, 0xFF161614, 0xFF5F5E59, 0xFFDCD8CD, 0xFF5B4B9A, 0xFFE8E5DC)
+private val Nord = Paleta(0xFF2E3440, 0xFF3B4252, 0xFF434C5E, 0xFF3B4252, 0xFFECEFF4, 0xFFB8C0CF, 0xFF4C566A, 0xFF88C0D0, 0xFF2E3440)
+
 /**
- * Paleta monocroma de Mochy Music (negro, grises y blanco; nada de color de marca): el color lo pone
- * la tinta de tus notas. En claro son los mismos escalones invertidos.
+ * Colores de la filosofía de diseño de las apps: blanco y negro (el color lo pone la tinta de tus notas),
+ * Nord opcional y un acento propio de ArsNova (lila tinta) que solo aparece en detalles.
  */
 object Ars {
     var dark by mutableStateOf(false)
-    val Bg get() = if (dark) Color(0xFF0E0E10) else Color(0xFFF6F6F8)
+    var nord by mutableStateOf(false)
+    private val p get() = if (nord) Nord else if (dark) Noche else Dia
+    val Bg get() = Color(p.bg)
     /** Tarjetas, campos y filas. */
-    val Card get() = if (dark) Color(0xFF141416) else Color(0xFFFFFFFF)
-    val CardHigh get() = if (dark) Color(0xFF1E1E21) else Color(0xFFE9E9EE)
+    val Card get() = Color(p.card)
+    val CardHigh get() = Color(p.high)
     /** Hojas y menús. */
-    val Sheet get() = if (dark) Color(0xFF161619) else Color(0xFFFFFFFF)
-    /** Cristal de las barras flotantes sobre el lienzo. */
-    val Glass get() = (if (dark) Color(0xFF171719) else Color.White).copy(alpha = Look.glass)
+    val Sheet get() = Color(p.sheet)
+    /** Vidrio mate de lo que flota sobre el contenido. */
+    val Glass get() = Color(if (dark) p.high else p.card).copy(alpha = Look.glass)
     /** Paneles con texto (ajustes, menús): casi opacos, para que lo escrito detrás no se mezcle con las letras. */
     val Panel get() = Glass.copy(alpha = 0.94f + 0.06f * Look.glass)
     val GlassBorder get() = if (dark) Color(0x14FFFFFF) else Color(0x14000000)
-    val Text get() = if (dark) Color.White else Color(0xFF111114)
-    val Muted get() = if (dark) Color(0xFF9A9AA0) else Color(0xFF6B6B73)
+    val Text get() = Color(p.text)
+    val Muted get() = Color(p.muted)
+    val Accent get() = Color(p.accent)
     /** Botones redondos y píldoras. */
-    val PillFill get() = if (dark) Color(0xFF2C2C2E) else Color(0x12000000)
-    val Line get() = if (dark) Color(0xFF232326) else Color(0x1A000000)
-    val Highlight get() = if (dark) Color(0x1FFFFFFF) else Color(0x14000000)
+    val PillFill get() = Text.copy(alpha = if (dark) 0.11f else 0.07f)
+    val Line get() = Color(p.line)
+    val Highlight get() = Text.copy(alpha = if (dark) 0.12f else 0.08f)
     /** Mesa bajo las hojas del cuaderno. */
-    val Desk get() = if (Look.desk == 2 || (Look.desk == 0 && dark)) 0xFF0A0A0B.toInt() else 0xFFECECEF.toInt()
+    val Desk get() = if (Look.desk == 2) 0xFF000000.toInt() else if (Look.desk == 1) Dia.desk.toInt() else p.desk.toInt()
 }
 
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal), Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold), Font(R.font.inter_bold, FontWeight.Bold),
+/** Geist (OFL): una fuente variable para toda la interfaz. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val Geist = FontFamily(
+    listOf(400, 500, 600, 700).map { w -> Font(R.font.geist, FontWeight(w), variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w))) },
+)
+/** Instrument Serif (OFL): títulos y números grandes. */
+val Serif = FontFamily(
+    Font(R.font.instrument_serif, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Normal),
+    Font(R.font.instrument_serif_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
 )
 
-/** Rojo de las acciones destructivas y de la grabación (el único acento de la interfaz). */
+/** Rojo de las acciones destructivas y de la grabación. */
 val Brand = Color(0xFFE5484D)
-val Ink = Color(0xFF111114)
-val Paper = Color(0xFFF6F6F8)
+val Ink = Color(0xFF161614)
+val Paper = Color(0xFFF4F2EC)
 
 val PenColors = listOf(0xFF1D1B18, 0xFF2D5BD9, 0xFFD9481F, 0xFF1F8A5B, 0xFF8E44AD, 0xFFF2B705).map { it.toInt() }
 val CoverColors = listOf(0xFF1C1C1E, 0xFF3A3A3C, 0xFF2D5BD9, 0xFF1F8A5B, 0xFFB38B59, 0xFF8E44AD, 0xFFD9481F).map { it.toInt() }
 
 private fun type(): Typography {
     val d = Typography()
-    fun TextStyle.inter(w: FontWeight) = copy(fontFamily = Inter, fontWeight = w, letterSpacing = (-0.02).em)
-    // Escala tipográfica 28/22/17/16/15/13/11 (guía de tamaños para móvil vista en el feed de UI/UX de Threads):
-    // pocos tamaños bien separados en vez de muchos casi iguales.
+    // cifras alineadas (tnum) en todo lo que puede cambiar; sin mayúsculas espaciadas
+    fun TextStyle.g(w: FontWeight, size: Int? = null, line: Int? = null) = copy(fontFamily = Geist, fontWeight = w, letterSpacing = (-0.01).em, fontFeatureSettings = "tnum",
+        fontSize = size?.sp ?: fontSize, lineHeight = line?.sp ?: lineHeight)
+    fun TextStyle.serif(size: Int, line: Int) = copy(fontFamily = Serif, fontWeight = FontWeight.Normal, letterSpacing = 0.em, fontSize = size.sp, lineHeight = line.sp)
     return Typography(
-        displayLarge = d.displayLarge.inter(FontWeight.Bold), displayMedium = d.displayMedium.inter(FontWeight.Bold), displaySmall = d.displaySmall.inter(FontWeight.Bold),
-        headlineLarge = d.headlineLarge.inter(FontWeight.Bold).copy(fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.03).em),
-        headlineMedium = d.headlineMedium.inter(FontWeight.Bold).copy(fontSize = 22.sp, lineHeight = 28.sp), headlineSmall = d.headlineSmall.inter(FontWeight.SemiBold).copy(fontSize = 22.sp, lineHeight = 28.sp),
-        titleLarge = d.titleLarge.inter(FontWeight.SemiBold).copy(fontSize = 22.sp, lineHeight = 28.sp), titleMedium = d.titleMedium.inter(FontWeight.SemiBold).copy(fontSize = 17.sp, lineHeight = 22.sp), titleSmall = d.titleSmall.inter(FontWeight.SemiBold).copy(fontSize = 15.sp, lineHeight = 20.sp),
-        bodyLarge = d.bodyLarge.inter(FontWeight.Medium).copy(fontSize = 16.sp, lineHeight = 23.sp), bodyMedium = d.bodyMedium.inter(FontWeight.Medium).copy(fontSize = 15.sp, lineHeight = 21.sp), bodySmall = d.bodySmall.inter(FontWeight.Medium).copy(fontSize = 13.sp, lineHeight = 18.sp),
-        labelLarge = d.labelLarge.inter(FontWeight.SemiBold).copy(fontSize = 15.sp), labelMedium = d.labelMedium.inter(FontWeight.SemiBold).copy(fontSize = 13.sp), labelSmall = d.labelSmall.inter(FontWeight.SemiBold).copy(fontSize = 11.sp),
+        displayLarge = d.displayLarge.serif(57, 62), displayMedium = d.displayMedium.serif(45, 50), displaySmall = d.displaySmall.serif(40, 44),
+        headlineLarge = d.headlineLarge.serif(36, 40), headlineMedium = d.headlineMedium.serif(30, 34), headlineSmall = d.headlineSmall.serif(27, 32),
+        titleLarge = d.titleLarge.serif(27, 31), titleMedium = d.titleMedium.g(FontWeight.SemiBold, 17, 22), titleSmall = d.titleSmall.g(FontWeight.SemiBold, 15, 20),
+        bodyLarge = d.bodyLarge.g(FontWeight.Medium, 16, 23), bodyMedium = d.bodyMedium.g(FontWeight.Medium, 15, 21), bodySmall = d.bodySmall.g(FontWeight.Medium, 13, 18),
+        labelLarge = d.labelLarge.g(FontWeight.SemiBold, 15), labelMedium = d.labelMedium.g(FontWeight.SemiBold, 13), labelSmall = d.labelSmall.g(FontWeight.SemiBold, 11),
     )
 }
 private val ArsType by lazy { type() }
@@ -97,21 +112,17 @@ private val ArsType by lazy { type() }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArsTheme(theme: Int = 0, content: @Composable () -> Unit) {
-    val dark = theme == 2 || (theme == 0 && isSystemInDarkTheme())
-    Ars.dark = dark
+    val nord = theme == 3
+    val dark = nord || theme == 2 || (theme == 0 && isSystemInDarkTheme())
+    Ars.dark = dark; Ars.nord = nord
+    val base = if (dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
-        colorScheme = if (dark) darkColorScheme(
-            primary = Color.White, onPrimary = Color.Black, secondary = Color.White, onSecondary = Color.Black, tertiary = Color.White,
-            primaryContainer = Color(0xFF2C2C2E), onPrimaryContainer = Color.White, secondaryContainer = Color(0xFF2C2C2E), onSecondaryContainer = Color.White,
-            background = Ars.Bg, onBackground = Color.White, surface = Ars.Card, onSurface = Color.White, surfaceVariant = Color(0xFF1E1E21), onSurfaceVariant = Color(0xFF9A9AA0),
-            surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF141416), surfaceContainer = Color(0xFF161619), surfaceContainerHigh = Color(0xFF1E1E21), surfaceContainerHighest = Color(0xFF2C2C2E),
-            outline = Color(0xFF9A9AA0), outlineVariant = Color(0xFF232326), error = Brand, surfaceTint = Color.Transparent, inverseSurface = Color.White, inverseOnSurface = Color.Black,
-        ) else lightColorScheme(
-            primary = Ink, onPrimary = Color.White, secondary = Ink, onSecondary = Color.White, tertiary = Ink,
-            primaryContainer = Color(0xFFE4E4EA), onPrimaryContainer = Ink, secondaryContainer = Color(0xFFE4E4EA), onSecondaryContainer = Ink,
-            background = Ars.Bg, onBackground = Ink, surface = Ars.Card, onSurface = Ink, surfaceVariant = Color(0xFFE9E9EE), onSurfaceVariant = Color(0xFF6B6B73),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFB), surfaceContainer = Color(0xFFF2F2F5), surfaceContainerHigh = Color(0xFFE9E9EE), surfaceContainerHighest = Color(0xFFE1E1E7),
-            outline = Color(0xFF6B6B73), outlineVariant = Color(0x1A000000), error = Brand, surfaceTint = Color.Transparent, inverseSurface = Ink, inverseOnSurface = Color.White,
+        colorScheme = base.copy(
+            primary = Ars.Text, onPrimary = Ars.Bg, secondary = Ars.Text, onSecondary = Ars.Bg, tertiary = Ars.Text,
+            primaryContainer = Ars.CardHigh, onPrimaryContainer = Ars.Text, secondaryContainer = Ars.CardHigh, onSecondaryContainer = Ars.Text,
+            background = Ars.Bg, onBackground = Ars.Text, surface = Ars.Card, onSurface = Ars.Text, surfaceVariant = Ars.CardHigh, onSurfaceVariant = Ars.Muted,
+            surfaceContainerLowest = Ars.Bg, surfaceContainerLow = Ars.Card, surfaceContainer = Ars.Sheet, surfaceContainerHigh = Ars.CardHigh, surfaceContainerHighest = Ars.CardHigh,
+            outline = Ars.Muted, outlineVariant = Ars.Line, error = Brand, surfaceTint = Color.Transparent, inverseSurface = Ars.Text, inverseOnSurface = Ars.Bg,
         ),
         typography = ArsType,
     ) {
@@ -119,7 +130,7 @@ fun ArsTheme(theme: Int = 0, content: @Composable () -> Unit) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             LocalRippleConfiguration provides null,
-            LocalIndication provides RoundedHighlight(14.dp, color = Ars.Highlight),
+            LocalIndication provides RoundedHighlight(16.dp, color = Ars.Highlight),
             content = content,
         )
     }

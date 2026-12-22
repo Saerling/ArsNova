@@ -12,7 +12,7 @@ ArsNova se distribuye bajo la licencia AGPL-3.0 o posterior (ver `LICENSE`). Las
 - **Filtro 1 €** — Casiez, Roussel y Vogel (CHI 2012), algoritmo público: base de la estabilización del trazo (`ink/OneEuro.kt`, implementación propia).
 - **Ramer-Douglas-Peucker** (1972-73) y **ajuste por mínimos cuadrados** de curvas de Bézier: algoritmos públicos usados por el reconocedor de formas (`ink/Shapes.kt`, implementación propia).
 - **Jetpack Ink** (androidx.ink, Apache-2.0): evaluado como motor alternativo; no se incluye todavía (ver `docs/motor-tinta.md`).
-- **Inter** — rsms.me/inter (SIL Open Font License 1.1).
+- **Geist** (Vercel) e **Instrument Serif** — SIL Open Font License 1.1.
 
 El motor de tinta (`ink/Nib.kt`, `ink/Ink.kt`, `ink/InkView.kt`) y los iconos (`ui/ArsIcons.kt`) son código propio.
 StarNote, Notewise, FreeNotes, Notability y similares son solo referencias de funciones: su código es cerrado y no se usa.

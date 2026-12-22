@@ -172,15 +172,15 @@ fun AppleToolbar(
     val cs = MaterialTheme.colorScheme; val dark = cs.background.luminance() < 0.3f
     var plus by remember { mutableStateOf(false) }
     val vertical = dock == 1 || dock == -1
-    val shape = squircle(28)
+    val shape = if (art && !vertical) squircle(32) else CircleShape
     val cur = slots.getOrNull(active)?.color ?: slots[0].color
     @Composable fun Sep() = Box(Modifier.padding(4.dp).size(if (vertical) 22.dp else 1.dp, if (vertical) 1.dp else 22.dp).background(cs.outline.copy(alpha = 0.35f)))
     @Composable fun ToolBtn(i: Int) {
         val s = slots[i]; val on = i == active
-        val bg by androidx.compose.animation.animateColorAsState(if (on) Ars.Text else Color.Transparent, androidx.compose.animation.core.tween(180), label = "tb")
-        val fg by androidx.compose.animation.animateColorAsState(if (on) Ars.Bg else Ars.Text.copy(alpha = 0.62f), androidx.compose.animation.core.tween(180), label = "tf")
+        val bg by androidx.compose.animation.animateColorAsState(if (on) Ars.Text else Color.Transparent, spring(stiffness = 600f), label = "tb")
+        val fg by androidx.compose.animation.animateColorAsState(if (on) Ars.Bg else Ars.Text.copy(alpha = 0.62f), spring(stiffness = 600f), label = "tf")
         val pop by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0.9f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "tp")
-        Box(Modifier.padding(2.dp).size(44.dp).bounceClick(scale = 0.84f) { onSelect(i) }.graphicsLayer { scaleX = pop; scaleY = pop }.clip(squircle(15)).background(bg), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(2.dp).size(44.dp).bounceClick(scale = 0.84f) { onSelect(i) }.graphicsLayer { scaleX = pop; scaleY = pop }.clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
             Icon(when (s.tool) { Tool.PEN -> ArsIcons.Pen; Tool.HIGHLIGHTER -> ArsIcons.Highlighter; Tool.ERASER -> ArsIcons.Eraser; Tool.LASSO -> ArsIcons.Lasso; Tool.TAPE -> ArsIcons.Tape; Tool.LASER -> ArsIcons.Laser; else -> ArsIcons.Text },
                 s.name, tint = fg)
             if (s.tool == Tool.PEN || s.tool == Tool.HIGHLIGHTER || s.tool == Tool.TAPE || s.tool == Tool.LASER) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(9.dp).clip(CircleShape).background(Color(s.color).copy(alpha = 1f)).border(1.5.dp, if (on) Ars.Text else Ars.Glass.copy(alpha = 1f), CircleShape))
@@ -298,7 +298,7 @@ fun StrokePreview(s: Slot, modifier: Modifier = Modifier, onPaper: Boolean = fal
 fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedPreferences, onShapes: (Boolean) -> Unit, onChange: (Slot) -> Unit, onFav: (() -> Unit)? = null, onAction: ((String) -> Unit)? = null, maxH: androidx.compose.ui.unit.Dp = 540.dp, onPicker: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ink = s.tool == Tool.PEN || s.tool == Tool.HIGHLIGHTER
-    Surface(shape = squircle(30), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.padding(vertical = 10.dp).width(372.dp)) {
+    Surface(shape = squircle(32), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.padding(vertical = 10.dp).width(372.dp)) {
         fun pref(k: String, v: Any) { prefs.edit().apply { if (v is Boolean) putBoolean(k, v) else if (v is Float) putFloat(k, v) else putInt(k, v as Int) }.apply(); onAction?.invoke("sync") }
         Column(Modifier.heightIn(max = maxH).verticalScroll(rememberScrollState()).padding(18.dp, 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +315,7 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
             }
             @Composable fun Seg(opts: List<String>, sel: Int, on: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 opts.forEachIndexed { i, l -> SegmentedButton(sel == i, { on(i) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(l, maxLines = 1) } } }
-            @Composable fun Chip(l: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(squircle(12)).background(if (on) Ars.Text else Ars.Text.copy(alpha = 0.07f)).clickable(onClick = click).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            @Composable fun Chip(l: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) Ars.Text else Ars.Text.copy(alpha = 0.07f)).clickable(onClick = click).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) Ars.Bg else Ars.Text) }
             @Composable fun Toggle(l: String, sub: String?, v: Boolean, on: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Column(Modifier.weight(1f)) { Text(l, color = cs.onSurface); if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = Ars.Muted) }

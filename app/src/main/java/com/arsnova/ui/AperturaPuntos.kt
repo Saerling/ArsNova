@@ -45,7 +45,7 @@ private fun entra(x: Float) = x * x * x
 private class MarcaPuntos(val texto: String, val xs: FloatArray, val ys: FloatArray, val radio: Float, val pincel: Paint, val base: Float, val ancho: Float)
 
 private fun puntosDeMarca(marca: String, tipo: Typeface?, anchoMax: Float, tamPx: Float, pasoPx: Float): MarcaPuntos {
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tipo ?: Typeface.DEFAULT_BOLD; textSize = tamPx; letterSpacing = -0.03f; color = android.graphics.Color.WHITE }
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = tipo ?: Typeface.DEFAULT_BOLD; textSize = tamPx; letterSpacing = -0.03f; setFontVariationSettings("'wght' 700"); color = android.graphics.Color.WHITE }
     var w = p.measureText(marca)
     if (w > anchoMax) { p.textSize = tamPx * anchoMax / w; w = p.measureText(marca) }
     val fm = p.fontMetrics

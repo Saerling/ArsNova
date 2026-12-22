@@ -62,7 +62,7 @@ fun Ambient(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 /** Grupo de ajustes: tarjeta de esquinas continuas. */
 @Composable
 fun Group(content: @Composable () -> Unit) {
-    Surface(Modifier.fx("blurfade") { aparecerDifuso() }.padding(horizontal = 16.dp), shape = squircle(26), color = Ars.Card) {
+    Surface(Modifier.fx("blurfade") { aparecerDifuso() }.padding(horizontal = 16.dp), shape = squircle(24), color = Ars.Card) {
         MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(surface = Color.Transparent), typography = MaterialTheme.typography) { androidx.compose.foundation.layout.Column { content() } }
     }
 }

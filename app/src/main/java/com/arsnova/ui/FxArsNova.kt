@@ -127,13 +127,13 @@ fun catalogoArsNova(prefs: SharedPreferences): List<FxItem> {
         i("noise", "Noise Texture", "Magic UI", "Grano fino en todo el vidrio: barras del editor, la biblioteca y las píldoras") { Pill { IconButton({}) { androidx.compose.material3.Icon(ArsIcons.Pen, null) }; Text("Barra de vidrio", Modifier.padding(end = 14.dp)) } },
         i("ripple", "Ripple Button", "Magic UI", "Onda desde el dedo en todos los botones e íconos de la app") { TextButton({}) { Text("Tócame") } },
         i("switch", "Switch", "coss ui", "Todos los interruptores (Ajustes, barra, lápices, tapa) con el estilo de coss") { var a by remember { mutableStateOf(true) }; Row(verticalAlignment = Alignment.CenterVertically) { Text("Solo lápiz", Modifier.weight(1f)); Switch(a, { a = it }) } },
-        i("segmented", "Segmented Control + Animated Background", "coss ui", "Los selectores de Ajustes con indicador que se desliza") { var s by remember { mutableIntStateOf(1) }; CompositionLocalProvider(LocalContentColor provides Ars.Text) { if (fxOn("segmented")) SegmentadoDeslizante(listOf("Suave", "Normal", "Firme"), s, { s = it }, color = Brand) } },
+        i("segmented", "Segmented Control + Animated Background", "coss ui", "Los selectores de Ajustes con indicador que se desliza") { var s by remember { mutableIntStateOf(1) }; CompositionLocalProvider(LocalContentColor provides Ars.Text) { if (fxOn("segmented")) SegmentadoDeslizante(listOf("Suave", "Normal", "Firme"), s, { s = it }, color = Ars.Accent) } },
         i("dialogs", "Dialogs 01–12", "blocks.so", "Todos los diálogos de la app con el estilo que elijas (12)") {
             var v by remember { mutableStateOf(false) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Variantes("dialogs", (1..12).map { "Estilo %02d".format(it) }); TextButton({ v = true }) { Text("Abrir un diálogo de verdad") } }
             if (v) AlertDialog({ v = false }, { TextButton({ v = false }) { Text("Guardar") } }, dismissButton = { TextButton({ v = false }) { Text("Cancelar") } }, title = { Text("Renombrar") }, text = { Text("Termodinámica · Clase 4") })
         },
-        i("checkbox", "Checkbox", "coss ui", "Las casillas de los menús (p. ej. «Solo lápiz») con el estilo de coss") { var a by remember { mutableStateOf(true) }; Row(Modifier.bounceClick { a = !a }, verticalAlignment = Alignment.CenterVertically) { CasillaCoss(a, color = Brand); Text("  Solo lápiz (rechazo de palma)", color = Ars.Text) } },
+        i("checkbox", "Checkbox", "coss ui", "Las casillas de los menús (p. ej. «Solo lápiz») con el estilo de coss") { var a by remember { mutableStateOf(true) }; Row(Modifier.bounceClick { a = !a }, verticalAlignment = Alignment.CenterVertically) { CasillaCoss(a, color = Ars.Accent); Text("  Solo lápiz (rechazo de palma)", color = Ars.Text) } },
         i("progress", "Progress", "coss ui", "Las barras de progreso (descarga de la IA, importar PDF, resúmenes) con degradado") { var f by remember { mutableFloatStateOf(.3f) }; LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(600); f = (f + .12f) % 1f } }; Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { ProgresoLinea(f); ProgresoLinea(null) } },
         i("spinner", "Spinner", "coss ui", "El indicador de «Buscar actualización» como girador") { Girador(Modifier.size(32.dp), Ars.Text) },
         i("textshimmer", "Text Shimmer", "Motion Primitives", "«Importando PDF…» con un brillo que lo recorre") { TextoBrillo("Importando PDF…", MaterialTheme.typography.titleLarge, base = Ars.Muted, brillo = Ars.Text) },
@@ -156,7 +156,7 @@ fun catalogoArsNova(prefs: SharedPreferences): List<FxItem> {
 /** Barras de progreso (descarga de la IA, importar PDF, resumen): Material o, con «Progress», la de coss. */
 @Composable
 fun ProgresoLinea(progreso: Float?, modifier: Modifier = Modifier) {
-    if (fxOn("progress")) BarraProgresoCoss(progreso, modifier, Brand, Ars.PillFill)
+    if (fxOn("progress")) BarraProgresoCoss(progreso, modifier, Ars.Accent, Ars.PillFill)
     else if (progreso != null) androidx.compose.material3.LinearProgressIndicator({ progreso }, modifier)
-    else androidx.compose.material3.LinearProgressIndicator(modifier)
+    else Box(modifier, contentAlignment = Alignment.Center) { Orbita(Modifier.size(40.dp)) }
 }

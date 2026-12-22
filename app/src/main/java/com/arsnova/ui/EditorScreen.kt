@@ -228,13 +228,21 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     // Al pasar a segundo plano se guarda ya (sin esperar la pausa de 1,2 s): si el sistema mata el proceso no se pierde lo último escrito.
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     var savedAt by remember { mutableIntStateOf(0) }
+    val enPagina = remember { booleanArrayOf(false) }   // hasta volver a la página guardada no se pisa con la primera
     DisposableEffect(owner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev -> if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && dirty != savedAt) { savedAt = dirty; save(false) } }
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev -> if (ev == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+            if (enPagina[0]) prefs.edit().putInt("pag_$id", pageIdx).apply()
+            if (dirty != savedAt) { savedAt = dirty; save(false) } } }
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) } }
     DisposableEffect(repo) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         repo.onSaveError = { e -> main.post { android.widget.Toast.makeText(ctx, "No se pudo guardar: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show() } }
         onDispose { repo.onSaveError = null } }
+    // «Seguir»: se recuerda el último cuaderno y la página en la que ibas
+    LaunchedEffect(id) { prefs.edit().putString("ultimo", id).apply()
+        val p = prefs.getInt("pag_$id", 0)
+        if (p in 1 until nb.pages.size) { delay(250); view.scrollToPage(p); delay(450) }
+        enPagina[0] = true }
     DisposableEffect(Unit) {
         val keyHandler: (android.view.KeyEvent) -> Boolean = { e ->
             val c = e.keyCode
@@ -247,7 +255,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         }
         StylusKeys.handler = keyHandler
         onDispose { if (StylusKeys.handler === keyHandler) StylusKeys.handler = null; audio.release()
- save(true); prefs.edit().putBoolean("stylusOnly", stylusOnly).apply() } }
+ save(true); prefs.edit().putBoolean("stylusOnly", stylusOnly).apply { if (enPagina[0]) putInt("pag_$id", pageIdx) }.apply() } }
 
     Scaffold(
         // con la vista LaTeX abierta la barra del editor se oculta: antes se pintaba encima de la cabecera de la vista
@@ -256,11 +264,15 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                 title = { Pill { Text(nb.title, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), maxLines = 1, style = MaterialTheme.typography.titleMedium) } },
                 navigationIcon = { Pill(Modifier.padding(start = 8.dp)) { IconButton(onBack) { Icon(ArsIcons.Back, "Atrás") } } },
                 actions = { Pill(Modifier.padding(end = 8.dp)) {
-                    IconButton({ if (audio.recording) { audio.stopRec(); dirty++ } else micPerm.launch(android.Manifest.permission.RECORD_AUDIO) }) {
+                    // en un teléfono angosto la barra taparía «Atrás»: íconos más juntos y audífonos solo si hay grabaciones
+                    val angosto = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 440
+                    val mi = if (angosto) Modifier.size(44.dp) else Modifier
+                    IconButton({ if (audio.recording) { audio.stopRec(); dirty++ } else micPerm.launch(android.Manifest.permission.RECORD_AUDIO) }, mi) {
                         Icon(if (audio.recording) ArsIcons.Stop else ArsIcons.Mic, "Grabar", tint = if (audio.recording) Brand else LocalContentColor.current) }
                     if (audio.recording && com.arsnova.fx.fxOn("audiorecorder")) com.arsnova.fx.OndaAudio(true, Modifier.align(Alignment.CenterVertically).size(70.dp, 24.dp), Brand)
-                    if (nb.recs.isNotEmpty()) IconButton({ audio.open = !audio.open }) { Icon(ArsIcons.Headphones, "Reproducir") }
-                    IconButton({ finding = !finding }) { Icon(ArsIcons.Search, "Buscar en la nota") }
+                    // los controles no se mueven: sin grabaciones se ve apagado, no desaparece
+                    if (!angosto || nb.recs.isNotEmpty()) IconButton({ audio.open = !audio.open }, mi, enabled = nb.recs.isNotEmpty()) { Icon(ArsIcons.Headphones, "Reproducir") }
+                    IconButton({ finding = !finding }, mi) { Icon(ArsIcons.Search, "Buscar en la nota") }
                     if (com.arsnova.fx.fxOn("timers")) TemporizadorEditor()
                     Box { TextButton({ zoomMenu = true }) { if (com.arsnova.fx.fxOn("nf_zoom")) com.arsnova.fx.NumeroFlow(zoom, MaterialTheme.typography.labelLarge, sufijo = " %") else Text("$zoom %", style = MaterialTheme.typography.labelLarge) }
                         DropdownMenu(zoomMenu, { zoomMenu = false }) {
@@ -272,7 +284,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                             DropdownMenuItem({ Text("Bloquear zoom") }, { zoomLock = !zoomLock; prefs.edit().putBoolean("zoomLock", zoomLock).apply() }, trailingIcon = { Checkbox(zoomLock, null) })
                         } }
                     TextButton({ pages = true }) { if (com.arsnova.fx.fxOn("nf_page")) com.arsnova.fx.NumeroFlowGrupo(pageIdx + 1, nb.pages.size, MaterialTheme.typography.labelLarge, sep = "/") else Text("${pageIdx + 1}/${nb.pages.size}", style = MaterialTheme.typography.labelLarge) }
-                    IconButton({ menu = true }) { Icon(ArsIcons.MoreV, "Menú de la nota") }
+                    IconButton({ menu = true }, mi) { Icon(ArsIcons.MoreV, "Menú de la nota") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Añadir página") }, { nb.pages.add(pageIdx + 1, nb.pages[pageIdx].next()); view.pagesChanged(); view.scrollToPage(pageIdx + 1); dirty++; menu = false },
                             leadingIcon = { Icon(ArsIcons.PageAdd, null) })
@@ -434,8 +446,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         Icon(ArsIcons.Search, null, Modifier.padding(start = 12.dp).size(20.dp), tint = Ars.Muted)
                         val fr = remember { androidx.compose.ui.focus.FocusRequester() }
                         LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-                        Box(Modifier.width(260.dp).padding(horizontal = 10.dp, vertical = 12.dp)) {
-                            if (query.isEmpty()) Text("Buscar en esta nota", color = Ars.Muted)
+                        Box(Modifier.width(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 480) 124.dp else 260.dp).padding(horizontal = 10.dp, vertical = 12.dp)) {
+                            if (query.isEmpty()) Text("Buscar en esta nota", color = Ars.Muted, maxLines = 1)
                             androidx.compose.foundation.text.BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(fr), singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ars.Text), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ars.Text),
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
@@ -446,8 +458,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         IconButton({ go(hitIdx + 1) }, enabled = hits.size > 1) { Icon(ArsIcons.Down, "Siguiente") }
                         IconButton({ finding = false }) { Icon(ArsIcons.Close, "Cerrar") }
                     }
+                    val leyendo = indexing != null
                     val note = indexing?.let { "Leyendo tu letra… página $it" } ?: com.arsnova.ink.Recognizer.error?.let { "El reconocimiento de escritura no está disponible ($it). Revísalo en Ajustes." }
-                    if (note != null) Pill(Modifier.padding(top = 6.dp)) { Text(note, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = Ars.Muted) }
+                    if (note != null) Pill(Modifier.padding(top = 6.dp)) { if (leyendo) Orbita(Modifier.padding(start = 12.dp).size(18.dp)); Text(note, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = Ars.Muted) }
                 }
             }
             // ---- Barra: se arrastra del tirador a cualquiera de los cuatro bordes; minimizada es un botón que se mueve libremente.
@@ -457,7 +470,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
             fun zone(f: androidx.compose.ui.geometry.Offset) = when { f.x < boxW * 0.16f -> 1; f.x > boxW * 0.84f -> -1; f.y < boxH * 0.4f -> 2; else -> 0 }
             val handle = Modifier.onGloballyPositioned { gripAt = it.positionInRoot() }.pointerInput(Unit) {
                 detectDragGestures(onDragStart = { finger = gripAt + it; showSettings = false; picker = null }, onDragCancel = { drag = androidx.compose.ui.geometry.Offset.Zero; finger = null }, onDragEnd = {
-                    finger?.let { f -> val z = zone(f); if (z != dock) { dock = z; prefs.edit().putInt("dock", z).apply(); view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) } }
+                    finger?.let { f -> val z = zone(f); if (z != dock) { dock = z; prefs.edit().putInt("dock", z).apply(); view.tacto(Tacto.ELEGIR) } }
                     drag = androidx.compose.ui.geometry.Offset.Zero; finger = null
                 }) { c, d -> c.consume(); drag += d; finger = gripAt + c.position }
             }

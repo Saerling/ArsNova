@@ -23,6 +23,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.arsnova.data.NotebookMeta
 import com.arsnova.data.Repo
 import com.arsnova.data.Template
@@ -36,7 +44,7 @@ import java.util.Date
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) {
+fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = null, onOpen: (String) -> Unit) {
     val ctx0 = androidx.compose.ui.platform.LocalContext.current
     var upd by remember { mutableStateOf<com.arsnova.data.Updater.Rel?>(null) }
     LaunchedEffect(Unit) {
@@ -56,88 +64,137 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<NotebookMeta?>(null) }
     var renaming by remember { mutableStateOf<NotebookMeta?>(null) }
-    var importing by remember { mutableStateOf(false) }
-    var q by remember { mutableStateOf("") }
+    var buscando by rememberSaveable { mutableStateOf(false) }
+    var q by rememberSaveable { mutableStateOf("") }
     val seen = com.arsnova.ui.mochy.rememberRevealSeenState()
     val fp = remember { ctx0.getSharedPreferences("ars", 0) }
     var folders by remember { mutableStateOf(fp.getString("folders", "")!!.split("|").filter { it.isNotBlank() }) }
     var folder by remember { mutableStateOf("") }
     var newFolder by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<NotebookMeta?>(null) }
-    val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // la biblioteca puede no estar a la vista cuando termina de importar: entonces no salta a la nota
+    val visible = remember { booleanArrayOf(true) }
+    DisposableEffect(Unit) { visible[0] = true; onDispose { visible[0] = false } }
+    LaunchedEffect(Fondo.hechos) { if (Fondo.hechos > 0) items = repo.list() }
     // PDF o notas de StarNote (.note), una o varias a la vez: se distinguen por los primeros bytes
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) { importing = true; scope.launch {
+        val app = ctx.applicationContext
+        if (uris.isNotEmpty()) Fondo.lanzar("Importando…") {
             var last: String? = null; var ok = 0; var frases = 0; var fallos = 0
             for (uri in uris) { val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Nota"
                 val id = runCatching { withContext(Dispatchers.IO) {
-                    val head = ctx.contentResolver.openInputStream(uri)!!.use { ByteArray(4).also { b -> it.read(b) } }
-                    if (com.arsnova.data.StarNote.esNote(head)) ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; ok += it.third - 1; it.first }
+                    val head = app.contentResolver.openInputStream(uri)!!.use { ByteArray(4).also { b -> it.read(b) } }
+                    if (com.arsnova.data.StarNote.esNote(head)) app.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; ok += it.third - 1; it.first }
                     else repo.importPdf(uri, name, CoverColors[2]) } }.getOrNull()
                 if (id != null) { ok++; last = id } else fallos++ }
-            importing = false
-            if (uris.size == 1 && last != null && frases == 0) onOpen(last!!)
-            else android.widget.Toast.makeText(ctx, buildString { append("Importados: $ok"); if (fallos > 0) append(" · no se pudieron abrir: $fallos")
+            Fondo.hechos++
+            if (uris.size == 1 && last != null && frases == 0 && visible[0]) onOpen(last!!)
+            else android.widget.Toast.makeText(app, buildString { append("Importados: $ok"); if (fallos > 0) append(" · no se pudieron abrir: $fallos")
                 if (frases > 0) append(" · $frases frases para revisar en Entrenar › Texto") }, android.widget.Toast.LENGTH_LONG).show()
-        } }
-    }
-
-    Ambient { Scaffold(
-        containerColor = Color.Transparent,
-        floatingActionButtonPosition = FabPosition.Center,
-        floatingActionButton = { Pill(Modifier.navigationBarsPadding()) {
-            IconButton({ pick.launch(arrayOf("application/pdf", "application/zip", "application/octet-stream", "*/*")) }) { Icon(ArsIcons.Import, "Importar PDF o StarNote") }
-            Button({ creating = true }, Modifier.padding(vertical = 5.dp).padding(end = 2.dp)) { Icon(ArsIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nueva nota") }
-        } },
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Notas", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp), modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 2.dp).weight(1f))
-                Pill(Modifier.padding(top = 20.dp, end = 16.dp)) { IconButton(onSettings) { Icon(ArsIcons.Settings, "Ajustes") } }
-            }
-            Text(items.count { it.folder != Repo.TRASH }.let { if (it == 1) "1 cuaderno" else "$it cuadernos" }, color = Ars.Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 26.dp, bottom = 12.dp))
-            OutlinedTextField(q, { q = it }, Modifier.padding(horizontal = 20.dp).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
-                placeholder = { Text("Buscar en títulos y escritura a mano") }, colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Ars.Card, focusedContainerColor = Ars.CardHigh, unfocusedBorderColor = Color.Transparent, focusedBorderColor = Color.Transparent, cursorColor = Ars.Text), leadingIcon = { Icon(ArsIcons.Search, null) })
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("") + folders).forEach { f -> val on = f == folder
-                    val cb by androidx.compose.animation.animateColorAsState(if (on) Ars.Text else Ars.PillFill, label = "chip")
-                    val ct by androidx.compose.animation.animateColorAsState(if (on) Ars.Bg else Ars.Text, label = "chipT")
-                    Box(Modifier.bounceClick { folder = f }.clip(RoundedCornerShape(50)).background(cb).padding(horizontal = 16.dp, vertical = 9.dp)) { Text(f.ifEmpty { "Todas" }, color = ct, style = MaterialTheme.typography.labelLarge) } }
-                if (items.any { it.folder == Repo.TRASH }) { val on = folder == Repo.TRASH
-                    Row(Modifier.bounceClick { folder = if (on) "" else Repo.TRASH }.clip(RoundedCornerShape(50)).background(if (on) Ars.Text else Ars.PillFill).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ArsIcons.Trash, null, Modifier.size(16.dp), tint = if (on) Ars.Bg else Ars.Text); Spacer(Modifier.width(6.dp))
-                        Text("Papelera · ${items.count { it.folder == Repo.TRASH }}", color = if (on) Ars.Bg else Ars.Text, style = MaterialTheme.typography.labelLarge) } }
-                Row(Modifier.bounceClick { newFolder = true }.clip(RoundedCornerShape(50)).border(1.dp, Ars.Line, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ArsIcons.Add, null, Modifier.size(16.dp), tint = Ars.Muted); Spacer(Modifier.width(6.dp)); Text("Carpeta", color = Ars.Muted, style = MaterialTheme.typography.labelLarge) }
-            }
-            val shown = items.filter { (if (folder.isEmpty()) it.folder != Repo.TRASH else it.folder == folder) && (q.isBlank() || it.title.contains(q, true) || it.text.contains(q, true)) }
-            if (items.none { it.folder != Repo.TRASH } && folder != Repo.TRASH) Column(Modifier.fillMaxSize().padding(bottom = 120.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Box(Modifier.size(72.dp).clip(squircle(24)).background(Ars.Card), contentAlignment = Alignment.Center) { Icon(ArsIcons.Pen, null, Modifier.size(30.dp), tint = Ars.Muted) }
-                Text("Tu primera nota te espera", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 18.dp))
-                Text("Toca «Nueva nota» para empezar a escribir.", color = Ars.Muted, modifier = Modifier.padding(top = 4.dp))
-            }
-            LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                items(shown, key = { it.id }) { m ->
-                    Box(Modifier.animateItem().revealOnAppear(m.id, seen, cascade = true)) {
-                        NotebookCard(repo, m, Modifier.press3D().combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = { onOpen(m.id) }, onLongClick = { menuFor = m }))
-                        DropdownMenu(menuFor?.id == m.id, { menuFor = null }) {
-                            if (m.folder == Repo.TRASH) {
-                                DropdownMenuItem({ Text("Restaurar") }, { repo.setFolder(m.id, ""); items = items.map { if (it.id == m.id) it.copy(folder = "") else it }; menuFor = null })
-                                DropdownMenuItem({ Text("Eliminar definitivamente", color = Brand) }, { repo.delete(m.id); items = items - m; menuFor = null })
-                            } else {
-                                DropdownMenuItem({ Text("Renombrar") }, { renaming = m; menuFor = null })
-                                DropdownMenuItem({ Text("Mover a carpeta") }, { moving = m; menuFor = null })
-                                DropdownMenuItem({ Text("Mover a la papelera", color = Brand) }, { repo.setFolder(m.id, Repo.TRASH); items = items.map { if (it.id == m.id) it.copy(folder = Repo.TRASH) else it }; menuFor = null })
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 
+    val v = androidx.compose.ui.platform.LocalView.current
+    val gs = rememberLazyGridState()
+    val plegado by remember { derivedStateOf { gs.firstVisibleItemIndex > 0 } }
+    val shown = items.filter { (if (folder.isEmpty()) it.folder != Repo.TRASH else it.folder == folder) && (q.isBlank() || it.title.contains(q, true) || it.text.contains(q, true)) }
+    fun cerrarBusqueda() { buscando = false; q = "" }
+    androidx.activity.compose.BackHandler(buscando) { cerrarBusqueda() }
+
+    Ambient { Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().imePadding(), state = gs, contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 220.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            item(key = "titulo", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.padding(start = 4.dp, top = 20.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("Notas", style = MaterialTheme.typography.displayLarge)
+                        Box(Modifier.padding(start = 6.dp, bottom = 14.dp).size(8.dp).clip(CircleShape).background(Ars.Accent))
+                    }
+                    Text(items.count { it.folder != Repo.TRASH }.let { if (it == 1) "1 cuaderno" else "$it cuadernos" }, color = Ars.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            item(key = "carpetas", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf("") + folders).forEach { f -> Chip(f.ifEmpty { "Todas" }, f == folder) { v.tacto(Tacto.ELEGIR); folder = f } }
+                    if (items.any { it.folder == Repo.TRASH }) { val on = folder == Repo.TRASH
+                        Chip("Papelera · ${items.count { it.folder == Repo.TRASH }}", on, ArsIcons.Trash) { v.tacto(Tacto.ELEGIR); folder = if (on) "" else Repo.TRASH } }
+                    Chip("Carpeta", false, ArsIcons.Add) { newFolder = true }
+                }
+            }
+            if (items.none { it.folder != Repo.TRASH } && folder != Repo.TRASH) item(key = "vacio", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 64.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Box(Modifier.size(72.dp).clip(CircleShape).background(Ars.Card), contentAlignment = Alignment.Center) { Icon(ArsIcons.Pen, null, Modifier.size(30.dp), tint = Ars.Muted) }
+                    Text("Tu primera nota te espera", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 18.dp))
+                    Text("Toca «Nueva nota» para empezar a escribir.", color = Ars.Muted, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            items(shown, key = { it.id }) { m ->
+                Box(Modifier.animateItem().revealOnAppear(m.id, seen, cascade = true)) {
+                    val donde = remember { floatArrayOf(0.5f, 0.5f) }
+                    NotebookCard(repo, m, Modifier.onGloballyPositioned { c ->
+                            val b = c.boundsInWindow(); val w = v.rootView.width; val h = v.rootView.height
+                            if (w > 0 && h > 0) { donde[0] = b.center.x / w; donde[1] = b.center.y / h } }
+                        .press3D().combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+                            onClick = { Origen.x = donde[0]; Origen.y = donde[1]; onOpen(m.id) },
+                            onLongClick = { v.tacto(Tacto.LIMITE); menuFor = m }))
+                }
+            }
+        }
+
+        // el título grande se pliega en una píldora de vidrio al bajar; Ajustes no se mueve de su sitio
+        androidx.compose.animation.AnimatedVisibility(plegado, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp),
+            enter = fadeIn() + scaleIn(initialScale = 0.85f), exit = fadeOut() + scaleOut(targetScale = 0.85f)) {
+            Pill { Text("Notas", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge) }
+        }
+        Esfera(ArsIcons.Settings, "Ajustes", Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp)) { Origen.x = 0.95f; Origen.y = 0.08f; onSettings() }
+
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // trabajo de fondo: una píldora pequeña que se va al terminar
+            Fondo.texto?.let { t -> Pill { Orbita(Modifier.padding(start = 12.dp).size(20.dp)); val mt = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                if (fxOn("textshimmer")) TextoBrillo(t, MaterialTheme.typography.labelMedium, mt, base = Ars.Muted, brillo = Ars.Text) else Text(t, mt, style = MaterialTheme.typography.labelMedium) } }
+            if (buscando) {
+                val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+                Row(Modifier.widthIn(max = 560.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(Modifier.weight(1f).height(52.dp), shape = CircleShape, color = Ars.Glass, shadowElevation = 8.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder)) {
+                        Box(Modifier.padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+                            if (q.isEmpty()) Text("Buscar en títulos y escritura a mano", color = Ars.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            androidx.compose.foundation.text.BasicTextField(q, { q = it }, Modifier.fillMaxWidth().focusRequester(foco), singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ars.Text), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ars.Text))
+                        }
+                    }
+                    Esfera(ArsIcons.Close, "Cerrar búsqueda") { cerrarBusqueda() }
+                }
+            } else {
+                // lo que venías haciendo, a un toque
+                val ultimo = items.firstOrNull { it.id == fp.getString("ultimo", null) && it.folder != Repo.TRASH }
+                if (ultimo != null && Fondo.texto == null) Pill(Modifier.bounceClick(scale = 0.95f) { Origen.x = 0.5f; Origen.y = 0.85f; onOpen(ultimo.id) }) {
+                    Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(Ars.Accent))
+                    Text("Seguir: ${ultimo.title}", Modifier.widthIn(max = 260.dp).padding(horizontal = 10.dp, vertical = 9.dp), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                }
+                Pill {
+                    IconButton({ pick.launch(arrayOf("application/pdf", "application/zip", "application/octet-stream", "*/*")) }) { Icon(ArsIcons.Import, "Importar PDF o StarNote") }
+                    Button({ Origen.x = 0.5f; Origen.y = 0.85f; creating = true }, Modifier.padding(vertical = 4.dp).padding(end = 1.dp)) { Icon(ArsIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nueva nota") }
+                }
+                if (onTab != null) BarraInicio(0, onTab) { Esfera(ArsIcons.Search, "Buscar") { buscando = true } }
+                else Esfera(ArsIcons.Search, "Buscar") { buscando = true }
+            }
+        }
+    } }
+
+    menuFor?.let { m ->
+        fun mover(dest: String) { repo.setFolder(m.id, dest); items = items.map { if (it.id == m.id) it.copy(folder = dest) else it }; v.tacto(Tacto.GUARDAR); menuFor = null }
+        TarjetaNota(repo, m, { menuFor = null }, if (m.folder == Repo.TRASH) listOf(
+            Accion("Restaurar", ArsIcons.Undo) { mover("") },
+            Accion("Eliminar definitivamente", ArsIcons.Trash, true) { repo.delete(m.id); items = items - m; v.tacto(Tacto.ERROR); menuFor = null },
+        ) else listOf(
+            Accion("Renombrar", ArsIcons.Edit) { renaming = m; menuFor = null },
+            Accion("Mover a carpeta", ArsIcons.Folder) { moving = m; menuFor = null },
+            Accion("Mover a la papelera", ArsIcons.Trash, true) { mover(Repo.TRASH) },
+        ))
     }
     if (newFolder) { var n by remember { mutableStateOf("") }
         AlertDialog({ newFolder = false }, title = { Text("Nueva carpeta") }, text = { OutlinedTextField(n, { n = it.replace("|", "") }, singleLine = true, shape = RoundedCornerShape(50)) },
@@ -146,7 +203,6 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
     moving?.let { m -> AlertDialog({ moving = null }, title = { Text("Mover a carpeta") }, confirmButton = { TextButton({ moving = null }) { Text("Cerrar") } }, text = {
         Column { (listOf("") + folders).forEach { f -> Text(f.ifEmpty { "Sin carpeta" }, Modifier.fillMaxWidth().clickable {
             repo.setFolder(m.id, f); items = items.map { if (it.id == m.id) it.copy(folder = f) else it }; moving = null }.padding(12.dp)) } } }) }
-    if (importing) AlertDialog({}, confirmButton = {}, title = { if (com.arsnova.fx.fxOn("textshimmer")) com.arsnova.fx.TextoBrillo("Importando PDF…", MaterialTheme.typography.titleLarge, base = Ars.Muted, brillo = Ars.Text) else Text("Importando PDF…") }, text = { ProgresoLinea(null, Modifier.fillMaxWidth()) })
     if (creating) NewNotebookDialog({ creating = false }) { t, c, tpl, pat, pap, sp -> creating = false; onOpen(repo.create(t, c, tpl, pat, folder, pap, sp)) }
     renaming?.let { m ->
         var t by remember { mutableStateOf(m.title) }
@@ -157,12 +213,25 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onOpen: (String) -> Unit) 
     }
 }
 
+/** Píldora de carpeta: 32 de alto, responde al toque en 48; la elegida va invertida. */
+@Composable
+private fun Chip(texto: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    val fondo by androidx.compose.animation.animateColorAsState(if (on) Ars.Text else Ars.PillFill, label = "chip")
+    val tinta by androidx.compose.animation.animateColorAsState(if (on) Ars.Bg else Ars.Text, label = "chipT")
+    Box(Modifier.height(48.dp).bounceClick(onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(Modifier.height(32.dp).clip(CircleShape).background(fondo).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = tinta); Spacer(Modifier.width(6.dp)) }
+            Text(texto, color = tinta, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
 @Composable
 internal fun NotebookCard(repo: Repo, m: NotebookMeta, modifier: Modifier) {
     val thumb by produceState<ImageBitmap?>(null, m.id, m.updated) {
         value = withContext(Dispatchers.IO) { repo.thumb(m.id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     }
-    val shape = RoundedCornerShape(6.dp, 16.dp, 16.dp, 6.dp)
+    val shape = RoundedCornerShape(6.dp, 24.dp, 24.dp, 6.dp)
     Column(modifier) {
         Box(Modifier.fx("tilt") { inclinar(8f) }.aspectRatio(0.75f).fillMaxWidth().shadow(if (Ars.dark) 0.dp else 8.dp, shape, spotColor = Color.Black.copy(alpha = 0.35f)).clip(shape).background(Color.White).border(1.dp, Ars.GlassBorder, shape).fx("magiccard") { foco(Color.White) }.fx("glare") { destello() }) {
             if (m.pattern > 0) {

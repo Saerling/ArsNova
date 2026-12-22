@@ -977,6 +977,7 @@ class InkView(context: Context) : View(context) {
             var d = 0f; for (i in 0 until n) d += hypot(e.getX(i) - fx, e.getY(i) - fy); val span = d / n
             if (lspan > 8f && !zoomLock) {
                 val ns = (scale * span / lspan).coerceIn(0.2f, 8f); val f = ns / scale
+                if ((ns == 0.2f || ns == 8f) && ns != scale) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 tx = fx - (fx - tx) * f; ty = fy - (fy - ty) * f; scale = ns
             }
             lspan = span

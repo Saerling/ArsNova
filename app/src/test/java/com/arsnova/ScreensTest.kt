@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import com.arsnova.data.Repo
 import com.arsnova.data.Stroke
 import com.arsnova.data.Template
@@ -73,4 +75,10 @@ class ScreensTest {
         rule.setContent { ArsTheme(2) { com.arsnova.ui.LatexPane("Termodinámica", sheet, tex, false, true, com.arsnova.ink.Plantillas.Estilo.ARTICULO, com.arsnova.ink.Plantillas.Datos(), { _, _ -> }, {}, {}, {}, {}, {}) {} } }; shot("latex-pane") }
     @Test fun latexEmpty() { val (r, id) = repo(); val sheet = com.arsnova.ink.Ink.render(r.load(id).pages[0], 0.5f).asImageBitmap()
         rule.setContent { ArsTheme(2) { com.arsnova.ui.LatexPane("Termodinámica", sheet, com.arsnova.ink.Plantillas.inicio("Termodinámica"), false, false, com.arsnova.ink.Plantillas.Estilo.ARTICULO, com.arsnova.ink.Plantillas.Datos(), { _, _ -> }, {}, {}, {}, {}, {}) {} } }; shot("latex-empty") }
+
+    @Test fun libraryNord() { val (r, id) = repo(); RuntimeEnvironment.getApplication().getSharedPreferences("ars", 0).edit().putString("ultimo", id).commit()
+        rule.setContent { ArsTheme(3) { com.arsnova.ui.Inicio(r, {}) {} } }; shot("library-nord") }
+    @Test fun contexto() { val (r, _) = repo(); rule.setContent { ArsTheme(2) { com.arsnova.ui.Inicio(r, {}) {} } }; rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Ideas")).onLast().performTouchInput { longClick() }; rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/contexto.png") }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,71 +54,77 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
     if (fxLib) { androidx.activity.compose.BackHandler { fxLib = false }; com.arsnova.fx.BibliotecaFxPantalla(remember { catalogoArsNova(p) }, { fxLib = false }); return }
 
     @Composable fun Header(t: String) = Text(t, style = MaterialTheme.typography.labelLarge, color = Ars.Muted, modifier = Modifier.padding(start = 30.dp, top = 26.dp, bottom = 8.dp))
-    @Composable fun Toggle(t: String, sub: String, v: Boolean, on: (Boolean) -> Unit) =
-        ListItem({ Text(t) }, supportingContent = { Text(sub) }, trailingContent = { Switch(v, on) }, modifier = Modifier.clickable { on(!v) })
+    // cada fila con su ícono en una esfera; las filas de una tarjeta se separan con líneas finas
+    @Composable fun Toggle(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, sub: String, v: Boolean, on: (Boolean) -> Unit) =
+        ListItem({ Text(t) }, supportingContent = { Text(sub) }, leadingContent = { Icono(icon) }, trailingContent = { Switch(v, on) }, modifier = Modifier.clickable { on(!v) })
     @Composable fun Choice(t: String, opts: List<String>, sel: Int, on: (Int) -> Unit) = Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Text(t, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-        if (com.arsnova.fx.fxOn("segmented")) androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Ars.Text) { com.arsnova.fx.SegmentadoDeslizante(opts, sel, on, color = Brand) }
+        if (com.arsnova.fx.fxOn("segmented")) androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Ars.Text) { com.arsnova.fx.SegmentadoDeslizante(opts, sel, on, color = Ars.Accent) }
         else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             opts.forEachIndexed { i, o -> SegmentedButton(sel == i, { on(i) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(o, maxLines = 1) } }
         }
     }
 
-    Ambient { Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { TopAppBar({ Text("Ajustes", style = MaterialTheme.typography.headlineLarge) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), navigationIcon = { IconButton(onBack) { Icon(ArsIcons.Back, "Atrás") } }) }) { pad ->
+    // el título grande se pliega en una barra de vidrio al bajar
+    val pliegue = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Ambient { Scaffold(Modifier.nestedScroll(pliegue.nestedScrollConnection), containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
+        LargeTopAppBar({ Text("Ajustes") }, scrollBehavior = pliegue, colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, scrolledContainerColor = Ars.Glass),
+            navigationIcon = { Esfera(ArsIcons.Back, "Atrás", Modifier.padding(start = 12.dp), onBack) }) }) { pad ->
         // en la tablet los ajustes no se estiran a todo el ancho: columna legible centrada
         LazyColumn(Modifier.padding(pad).fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)) {
             item { Header("Personalización"); Group {
-                Choice("Tema", listOf("Sistema", "Claro", "Oscuro"), theme, onTheme)
+                Choice("Tema", listOf("Sistema", "Claro", "Oscuro", "Nord"), theme, onTheme)
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Transparencia de barras y paneles", Modifier.weight(1f)); Text("${Math.round((1f - Look.glass) * 100)} %", color = Ars.Muted) }
                     Slider(1f - Look.glass, { Look.glass = 1f - it; Look.save(p) }, valueRange = 0f..0.5f)
                     // muestra en vivo
                     // muestra sobre una hoja rayada (lo que de verdad hay detrás de las barras), no un degradado de colores
-                    Box(Modifier.fillMaxWidth().height(64.dp).clip(squircle(18)).background(androidx.compose.ui.graphics.Color(0xFFF7F5F0)).drawBehind {
+                    Box(Modifier.fillMaxWidth().height(64.dp).clip(squircle(24)).background(androidx.compose.ui.graphics.Color(0xFFF7F5F0)).drawBehind {
                         var y = 14.dp.toPx(); while (y < size.height) { drawLine(androidx.compose.ui.graphics.Color(0xFFD9D3C7), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx()); y += 14.dp.toPx() }
                         drawLine(androidx.compose.ui.graphics.Color(0x66E0533D), androidx.compose.ui.geometry.Offset(28.dp.toPx(), 0f), androidx.compose.ui.geometry.Offset(28.dp.toPx(), size.height), 1.dp.toPx()) }, contentAlignment = Alignment.Center) {
                         Pill { Icon(ArsIcons.Pen, null, Modifier.padding(start = 14.dp)); Text("Así se ven las barras", Modifier.padding(horizontal = 12.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge) } }
                 }
-                Choice("Esquinas", listOf("Mochy", "Continuas (BitChord)", "Redondas"), Look.corners) { Look.corners = it; Look.save(p) }
-                Choice("Mesa bajo la hoja", listOf("Según el tema", "Clara", "Oscura"), Look.desk) { Look.desk = it; Look.save(p) }
-                ListItem({ Text("Biblioteca de animaciones y funciones") }, supportingContent = { Text("${com.arsnova.fx.Fx.count(IdsFxArsNova)} de ${IdsFxArsNova.size} activas · Magic UI, Motion Primitives, NumberFlow y más") },
+                HorizontalDivider(); Choice("Esquinas", listOf("Mochy", "Continuas (BitChord)", "Redondas"), Look.corners) { Look.corners = it; Look.save(p) }
+                HorizontalDivider(); Choice("Mesa bajo la hoja", listOf("Según el tema", "Clara", "Oscura"), Look.desk) { Look.desk = it; Look.save(p) }
+                HorizontalDivider(); ListItem({ Text("Biblioteca de animaciones y funciones") }, leadingContent = { Icono(ArsIcons.Sparkle) }, supportingContent = { Text("${com.arsnova.fx.Fx.count(IdsFxArsNova)} de ${IdsFxArsNova.size} activas · Magic UI, Motion Primitives, NumberFlow y más") },
                     trailingContent = { Text("›", style = MaterialTheme.typography.titleLarge) }, modifier = Modifier.clickable { fxLib = true })
-                Toggle("Rebote al pulsar", "Los botones se encogen bajo el dedo y vuelven con un pequeño rebote", Look.bounce) { Look.bounce = it; Look.save(p) }
+                HorizontalDivider(); Toggle(ArsIcons.Sparkle, "Rebote al pulsar", "Los botones se encogen bajo el dedo y vuelven con un pequeño rebote", Look.bounce) { Look.bounce = it; Look.save(p) }
                 var art by remember { mutableStateOf(p.getBoolean("barArt", true)) }; var grp by remember { mutableStateOf(p.getBoolean("grouped", false)) }
-                Toggle("Lápices con forma en la barra", "Cada lápiz asoma de pie, como en Apple; apagado, iconos", art) { art = it; p.edit().putBoolean("barArt", it).apply() }
-                Toggle("Agrupar los lápices en un botón", "La barra muestra solo el lápiz en uso; los demás siguen en la rueda", grp) { grp = it; p.edit().putBoolean("grouped", it).apply() } } }
+                HorizontalDivider(); Toggle(ArsIcons.Pen, "Lápices con forma en la barra", "Cada lápiz asoma de pie, como en Apple; apagado, iconos", art) { art = it; p.edit().putBoolean("barArt", it).apply() }
+                HorizontalDivider(); Toggle(ArsIcons.Folder, "Agrupar los lápices en un botón", "La barra muestra solo el lápiz en uso; los demás siguen en la rueda", grp) { grp = it; p.edit().putBoolean("grouped", it).apply() } } }
             item {
                 Header("Lápiz"); Group {
-                Toggle("Solo lápiz", "Rechazo de palma: el dedo solo mueve y hace zoom", stylus) { stylus = it; p.edit().putBoolean("stylusOnly", it).apply() }
+                Toggle(ArsIcons.Pen, "Solo lápiz", "Rechazo de palma: el dedo solo mueve y hace zoom", stylus) { stylus = it; p.edit().putBoolean("stylusOnly", it).apply() }
                 var lowLat by remember { mutableStateOf(p.getBoolean("lowLatency", false)) }
-                Toggle("Tinta de baja latencia (experimental)", "Jetpack Ink pinta el trazo en curso pegado al lápiz (bolígrafo, pluma, monolínea y rotulador). Se aplica al abrir un cuaderno", lowLat) { lowLat = it; p.edit().putBoolean("lowLatency", it).apply() }
-                Toggle("Gestos con los dedos", "Toque con dos dedos para deshacer, con tres para rehacer", gestures) { gestures = it; p.edit().putBoolean("tapGestures", it).apply() }
-                Choice("Presión del lápiz", listOf("Suave", "Normal", "Firme"), press) { press = it; p.edit().putInt("press", it).apply() }
+                HorizontalDivider(); Toggle(ArsIcons.Laser, "Tinta de baja latencia (experimental)", "Jetpack Ink pinta el trazo en curso pegado al lápiz (bolígrafo, pluma, monolínea y rotulador). Se aplica al abrir un cuaderno", lowLat) { lowLat = it; p.edit().putBoolean("lowLatency", it).apply() }
+                HorizontalDivider(); Toggle(ArsIcons.Undo, "Gestos con los dedos", "Toque con dos dedos para deshacer, con tres para rehacer", gestures) { gestures = it; p.edit().putBoolean("tapGestures", it).apply() }
+                HorizontalDivider(); Choice("Presión del lápiz", listOf("Suave", "Normal", "Firme"), press) { press = it; p.edit().putInt("press", it).apply() }
                 var cal by remember { mutableStateOf(false) }; var calOk by remember { mutableStateOf(p.contains("pHi")) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icono(ArsIcons.Edit); Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) { Text("Calibrar a mi mano"); Text(if (calOk) "Calibrado: tu trazo suave y tu trazo fuerte cubren todo el grosor" else "Escribe suave y fuerte unos segundos y el lápiz se ajusta a ti",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
                     if (calOk) TextButton({ p.edit().remove("pLo").remove("pHi").apply(); calOk = false }) { Text("Quitar") }
                     FilledTonalButton({ cal = true }) { Text(if (calOk) "Repetir" else "Calibrar") } }
                 if (cal) CalibrarPresion({ cal = false }) { lo, hi -> p.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply(); calOk = true; cal = false }
-                Choice("Doble toque del lápiz", listOf("Rueda", "Borrador", "Deshacer", "Lazo", "Nada"), tapAction) { tapAction = it; p.edit().putInt("tapAction", it).apply() }
+                HorizontalDivider(); Choice("Doble toque del lápiz", listOf("Rueda", "Borrador", "Deshacer", "Lazo", "Nada"), tapAction) { tapAction = it; p.edit().putInt("tapAction", it).apply() }
                 Text("Compatible con Huawei M-Pencil (2.ª/3.ª gen/Pro), S Pen y lápices USI. Si tu lápiz usa otro gesto, configúralo desde ⋯ en el editor.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(horizontal = 20.dp)) } }
             item {
                 Header("Escritura"); Group {
-                Toggle("Enderezar líneas y figuras", "Mantén el trazo quieto para convertirlo en línea, círculo, rectángulo o triángulo", shapes) { shapes = it; p.edit().putBoolean("shapes", it).apply() }
+                Toggle(ArsIcons.Shapes, "Enderezar líneas y figuras", "Mantén el trazo quieto para convertirlo en línea, círculo, rectángulo o triángulo", shapes) { shapes = it; p.edit().putBoolean("shapes", it).apply() }
                 var rec by remember { mutableStateOf("Comprobando…") }
                 suspend fun check() { rec = if (com.arsnova.ink.Recognizer.ensure()) "Listo · en el dispositivo, sin internet" else "No disponible: ${com.arsnova.ink.Recognizer.error}" }
                 LaunchedEffect(Unit) { check() }
-                ListItem({ Text("Reconocimiento de escritura") }, supportingContent = { Text("$rec\nSirve para buscar dentro de tus notas y convertir tinta a texto (modelo de ~20 MB que se descarga una vez)") },
+                HorizontalDivider(); ListItem({ Text("Reconocimiento de escritura") }, leadingContent = { Icono(ArsIcons.Search) }, supportingContent = { Text("$rec\nSirve para buscar dentro de tus notas y convertir tinta a texto (modelo de ~20 MB que se descarga una vez)") },
                     trailingContent = { TextButton({ rec = "Descargando…"; scope.launch { check() } }) { Text("Reintentar") } })
-                ListItem({ Text("Entrenar con tu letra") }, supportingContent = { Text("Fórmulas, texto, decisor y figuras: en la pestaña «Entrenar» de la pantalla principal") })
-                Choice("Plantilla por defecto", listOf("Blanco", "Rayado", "Cuadrícula", "Puntos"), tpl) { tpl = it; p.edit().putInt("tpl", it).apply() } } }
+                HorizontalDivider(); ListItem({ Text("Entrenar con tu letra") }, leadingContent = { Icono(ArsIcons.Star) }, supportingContent = { Text("Fórmulas, texto, decisor y figuras: en la pestaña «Entrenar» de la pantalla principal") })
+                HorizontalDivider(); Choice("Plantilla por defecto", listOf("Blanco", "Rayado", "Cuadrícula", "Puntos"), tpl) { tpl = it; p.edit().putInt("tpl", it).apply() } } }
             item {
                 Header("IA en el dispositivo"); Group {
                 var have by remember { mutableStateOf(com.arsnova.data.LocalAi.ready(ctx)) }
                 var dl by remember { mutableStateOf<Float?>(null) }
-                ListItem({ Text(com.arsnova.data.LocalAi.NAME) },
+                ListItem({ Text(com.arsnova.data.LocalAi.NAME) }, leadingContent = { Icono(ArsIcons.Sparkle) },
                     supportingContent = { Column {
                         Text(if (have) "Descargado · funciona sin internet" else "≈547 MB · resúmenes y preguntas de estudio sin conexión")
                         dl?.let { ProgresoLinea(it, Modifier.fillMaxWidth().padding(top = 6.dp)) } } },
@@ -152,9 +159,9 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                             .getOrElse { android.util.Log.e("ArsNova", "restaurar", it)
                                 "No se pudo restaurar: ${it.javaClass.simpleName}${it.message?.let { m -> " · $m" } ?: ""}" }; busy = null
                         android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } } }
-                ListItem({ Text("Exportar todo") }, supportingContent = { Text(busy ?: "Guarda todos tus cuadernos en un archivo .zip (tus notas solo viven en esta tablet)") },
+                ListItem({ Text("Exportar todo") }, leadingContent = { Icono(ArsIcons.Export) }, supportingContent = { Text(busy ?: "Guarda todos tus cuadernos en un archivo .zip (tus notas solo viven en esta tablet)") },
                     modifier = Modifier.clickable(enabled = busy == null) { save.launch("ArsNova-copia.zip") })
-                ListItem({ Text("Restaurar una copia") }, supportingContent = { Text("Añade los cuadernos de una copia de ArsNova (.zip) o de StarNote (.note)") },
+                HorizontalDivider(); ListItem({ Text("Restaurar una copia") }, leadingContent = { Icono(ArsIcons.Import) }, supportingContent = { Text("Añade los cuadernos de una copia de ArsNova (.zip) o de StarNote (.note)") },
                     modifier = Modifier.clickable(enabled = busy == null) { open.launch(arrayOf("*/*")) }) } }
             item {
                 Header("Sincronización (WebDAV / Nextcloud)"); Group {
@@ -169,9 +176,9 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                 OutlinedTextField(user, { user = it; p.edit().putString("davUser", it.trim()).apply() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Usuario") }, singleLine = true)
                 OutlinedTextField(pass, { pass = it; com.arsnova.Secreto.poner(p.edit(), "davPass", it).apply() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Contraseña de aplicación") }, singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), supportingText = { Text("Se guarda cifrada solo en este dispositivo") })
-                Toggle("Sincronizar al abrir", "Al entrar a la biblioteca se suben y bajan los cambios", davAuto) { davAuto = it; p.edit().putBoolean("davAuto", it).apply() }
-                ListItem({ Text("Sincronizar ahora") }, supportingContent = { Text(if (syncing) "Sincronizando…" else last.ifBlank { "Fusiona por trazo: puedes escribir en dos dispositivos sin perder nada" }) },
-                    trailingContent = { if (syncing) CircularProgressIndicator(Modifier.size(20.dp)) },
+                Toggle(ArsIcons.Redo, "Sincronizar al abrir", "Al entrar a la biblioteca se suben y bajan los cambios", davAuto) { davAuto = it; p.edit().putBoolean("davAuto", it).apply() }
+                HorizontalDivider(); ListItem({ Text("Sincronizar ahora") }, leadingContent = { Icono(ArsIcons.Redo) }, supportingContent = { Text(if (syncing) "Sincronizando…" else last.ifBlank { "Fusiona por trazo: puedes escribir en dos dispositivos sin perder nada" }) },
+                    trailingContent = { if (syncing) Orbita() },
                     modifier = Modifier.clickable(enabled = !syncing) { val c = com.arsnova.data.Sync.conf(p)
                         if (c == null) { android.widget.Toast.makeText(ctx, "Escribe la dirección y el usuario", android.widget.Toast.LENGTH_SHORT).show(); return@clickable }
                         syncing = true; scope.launch {
@@ -180,20 +187,25 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                             p.edit().putString("davLast", last).apply(); syncing = false } }) } }
             item {
                 Header("Actualizaciones"); Group {
-                Toggle("Buscar al abrir", "Avisa cuando hay una versión nueva en GitHub", auto) { auto = it; p.edit().putBoolean("autoUpdate", it).apply() }
-                ListItem({ Text("Buscar actualización ahora") }, supportingContent = { Text("Versión instalada: ${Updater.current(ctx)}") },
-                    trailingContent = { if (checking) { if (com.arsnova.fx.fxOn("spinner")) com.arsnova.fx.Girador(Modifier.size(22.dp), Ars.Text) else CircularProgressIndicator(Modifier.size(20.dp)) } },
+                Toggle(ArsIcons.Down, "Buscar al abrir", "Avisa cuando hay una versión nueva en GitHub", auto) { auto = it; p.edit().putBoolean("autoUpdate", it).apply() }
+                HorizontalDivider(); ListItem({ Text("Buscar actualización ahora") }, leadingContent = { Icono(ArsIcons.Down) }, supportingContent = { Text("Versión instalada: ${Updater.current(ctx)}") },
+                    trailingContent = { if (checking) { if (com.arsnova.fx.fxOn("spinner")) com.arsnova.fx.Girador(Modifier.size(22.dp), Ars.Text) else Orbita() } },
                     modifier = Modifier.clickable { checking = true; scope.launch {
                         val r = withContext(Dispatchers.IO) { Updater.latest() }; checking = false
                         if (r != null && r.code > Updater.current(ctx)) upd = r
                         else android.widget.Toast.makeText(ctx, if (r == null) "Sin conexión con GitHub" else "Ya tienes la última versión", android.widget.Toast.LENGTH_SHORT).show()
                     } }) } }
-            item { Header("Acerca de"); Group {; ListItem({ Text("ArsNova") }, supportingContent = { Text("github.com/${Updater.REPO}") }) }; Spacer(Modifier.height(40.dp)) }
+            item { Header("Acerca de"); Group {; ListItem({ Text("ArsNova") }, leadingContent = { Icono(ArsIcons.Pen) }, supportingContent = { Text("github.com/${Updater.REPO}") }) }; Spacer(Modifier.height(40.dp)) }
         }
     }
     }
     upd?.let { UpdateDialog(it) { upd = null } }
 }
+
+/** Ícono de una fila de ajustes, dentro de una esfera. */
+@Composable
+private fun Icono(icon: androidx.compose.ui.graphics.vector.ImageVector) =
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Ars.PillFill), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = Ars.Text) }
 
 /**
  * Ventana de actualización con la forma de la de BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0,
@@ -208,7 +220,7 @@ fun UpdateDialog(r: Updater.Rel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(220)) }
     androidx.compose.ui.window.Dialog({ if (prog == null) onDismiss() }) {
         Column(Modifier.graphicsLayer { val k = 1.12f - 0.12f * appear.value; scaleX = k; scaleY = k; alpha = appear.value }
-            .width(280.dp).clip(RoundedCornerShape(18.dp)).background(Ars.Sheet)) {
+            .width(280.dp).clip(RoundedCornerShape(32.dp)).background(Ars.Sheet)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Nueva versión disponible", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = TextAlign.Center)
                 Text("ArsNova ${r.tag}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Ars.Muted, textAlign = TextAlign.Center)

@@ -33,11 +33,14 @@ class MainActivity : ComponentActivity() {
                 var open by rememberSaveable { mutableStateOf<String?>(null) }
                 var settings by rememberSaveable { mutableStateOf(false) }
                 val screen = when { settings -> "s"; open == null -> "l"; else -> "e:$open" }
-                // cambio de pantalla: la nueva entra con un leve aumento mientras la anterior se desvanece
+                // cada pantalla crece desde donde se tocó y vuelve a ese punto al salir (con resorte)
                 androidx.compose.animation.AnimatedContent(screen, transitionSpec = {
-                    val e = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, 60)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(320, easing = e), if (targetState.startsWith("e")) 0.94f else 1.04f))
-                        .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
+                    val origen = androidx.compose.ui.graphics.TransformOrigin(com.arsnova.ui.Origen.x, com.arsnova.ui.Origen.y)
+                    val resorte = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
+                    if (targetState != "l") (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.scaleIn(resorte, 0.55f, origen))
+                        .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220, 60)))
+                    else androidx.compose.animation.ContentTransform(androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+                        androidx.compose.animation.scaleOut(resorte, 0.55f, origen) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)), targetContentZIndex = -1f)
                 }, label = "screen") { sc ->
                     when {
                         sc == "s" -> { BackHandler { settings = false }; com.arsnova.ui.SettingsScreen(theme, { theme = it; prefs.edit().putInt("theme", it).apply() }) { settings = false } }
@@ -49,8 +52,8 @@ class MainActivity : ComponentActivity() {
                 // Apertura de puntos: solo al abrir la app (no al girar) y nunca con las animaciones del sistema quitadas.
                 var apertura by rememberSaveable { mutableStateOf(android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f) }
                 if (apertura) {
-                    val tipo = remember { runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, R.font.inter_bold) }.getOrNull() }
-                    com.arsnova.ui.AperturaPuntos(com.arsnova.ui.PuntosIcono, "ArsNova", tipo = tipo, fondo = androidx.compose.ui.graphics.Color(0xFF0E0E10)) { apertura = false }
+                    val tipo = remember { runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, R.font.geist) }.getOrNull() }
+                    com.arsnova.ui.AperturaPuntos(com.arsnova.ui.PuntosIcono, "ArsNova", tipo = tipo, fondo = androidx.compose.ui.graphics.Color.Black) { apertura = false }
                 }
             } }
         }

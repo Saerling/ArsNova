@@ -48,7 +48,7 @@ fun ColorPopover(initial: Int, swatches: List<Int>, onPick: (Int) -> Unit, onSav
     var op by remember { mutableFloatStateOf(((initial ushr 24) / 255f).let { if (it == 0f) 1f else it }) }
     val cur = (rgb and 0x00FFFFFF) or ((op * 255).toInt() shl 24)
     fun set(c: Int) { rgb = c or 0xFF000000.toInt(); onPick((rgb and 0x00FFFFFF) or ((op * 255).toInt() shl 24)) }
-    Surface(shape = squircle(28), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.width(340.dp).padding(bottom = 10.dp)) {
+    Surface(shape = squircle(32), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.width(340.dp).padding(bottom = 10.dp)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Colores", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -93,7 +93,7 @@ fun ColorPopover(initial: Int, swatches: List<Int>, onPick: (Int) -> Unit, onSav
                     }
                 }
             }
-            Text("OPACIDAD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 10.dp))
+            Text("Opacidad", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(op, { op = it; onPick(cur) }, valueRange = 0.1f..1f, modifier = Modifier.weight(1f))
                 Text("${(op * 100).toInt()}%", Modifier.width(44.dp))
@@ -116,7 +116,7 @@ val TemplateChoices get() = listOf(Template.BLANK to "Ninguna", Template.LINED_N
 @Composable
 fun LinesSheet(current: Template, onPick: (Template) -> Unit, onCancel: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).pointerInput(Unit) { detectTapGestures { onCancel() } }, contentAlignment = Alignment.Center) {
-        Surface(shape = squircle(30), shadowElevation = 20.dp, color = Ars.Sheet, modifier = Modifier.widthIn(max = 460.dp).padding(20.dp).pointerInput(Unit) { detectTapGestures { } }) {
+        Surface(shape = squircle(32), shadowElevation = 20.dp, color = Ars.Sheet, modifier = Modifier.widthIn(max = 460.dp).padding(20.dp).pointerInput(Unit) { detectTapGestures { } }) {
             Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth()) {
                     TextButton(onCancel, Modifier.align(Alignment.CenterStart)) { Text("Cancelar") }
@@ -146,7 +146,7 @@ fun LinesSheet(current: Template, onPick: (Template) -> Unit, onCancel: () -> Un
 fun PaletteMenu(autoMin: Boolean, finger: Boolean, beautify: Boolean, onAutoMin: (Boolean) -> Unit, onFinger: (Boolean) -> Unit, onBeautify: (Boolean) -> Unit,
                 onLines: () -> Unit, onPencil: () -> Unit, onEditBar: () -> Unit = {}, anchor: Alignment = Alignment.BottomCenter, pad: PaddingValues = PaddingValues(bottom = 96.dp), onDismiss: () -> Unit) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-        Surface(shape = squircle(28), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.align(anchor).padding(pad).width(340.dp).pointerInput(Unit) { detectTapGestures { } }) {
+        Surface(shape = squircle(32), shadowElevation = 16.dp, color = Ars.Panel, border = androidx.compose.foundation.BorderStroke(1.dp, Ars.GlassBorder), modifier = Modifier.align(anchor).padding(pad).width(340.dp).pointerInput(Unit) { detectTapGestures { } }) {
             Column(Modifier.padding(vertical = 6.dp)) {
                 @Composable fun T(l: String, v: Boolean, on: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { on(!v) }.padding(18.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l, Modifier.weight(1f)); Switch(v, on) }
@@ -195,7 +195,7 @@ fun FormulaDialog(initial: String, onDismiss: () -> Unit, onDone: (String) -> Un
             Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("a/b" to "\\frac{}{}", "√" to "\\sqrt{}", "xⁿ" to "^{}", "xₙ" to "_{}", "∫" to "\\int_{}^{} ", "Σ" to "\\sum_{}^{} ", "∂" to "\\partial ", "Δ" to "\\Delta ", "α" to "\\alpha ", "β" to "\\beta ", "π" to "\\pi ",
                     "∞" to "\\infty ", "·" to "\\cdot ", "→" to "\\rightarrow ", "⇌" to "\\rightleftharpoons ", "≤" to "\\leq ", "≥" to "\\geq ", "≈" to "\\approx ", "°" to "^{\\circ}").forEach { (l, sn) ->
-                    Box(Modifier.bounceClick { put(sn) }.clip(squircle(12)).background(Ars.PillFill).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(l, style = MaterialTheme.typography.labelLarge) } }
+                    Box(Modifier.bounceClick { put(sn) }.clip(CircleShape).background(Ars.PillFill).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(l, style = MaterialTheme.typography.labelLarge) } }
             }
         }
     }, confirmButton = { TextButton({ onDone(tex.text.trim()) }) { Text("Insertar") } }, dismissButton = { TextButton(onDismiss) { Text("Cancelar") } })
@@ -205,7 +205,7 @@ fun FormulaDialog(initial: String, onDismiss: () -> Unit, onDone: (String) -> Un
 @Composable
 fun BarEditor(slots: List<Slot>, grouped: Boolean, art: Boolean, onSlots: (List<Slot>) -> Unit, onGrouped: (Boolean) -> Unit, onArt: (Boolean) -> Unit, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().zIndex(20f).background(Color.Black.copy(alpha = 0.3f)).pointerInput(Unit) { detectTapGestures { onClose() } }, contentAlignment = Alignment.Center) {
-        Surface(shape = squircle(30), shadowElevation = 20.dp, color = Ars.Sheet, modifier = Modifier.widthIn(max = 480.dp).padding(20.dp).pointerInput(Unit) { detectTapGestures { } }) {
+        Surface(shape = squircle(32), shadowElevation = 20.dp, color = Ars.Sheet, modifier = Modifier.widthIn(max = 480.dp).padding(20.dp).pointerInput(Unit) { detectTapGestures { } }) {
             Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Editar barra y rueda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); TextButton(onClose) { Text("Listo") } }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) { Text("Lápices con forma (estilo Apple)", Modifier.weight(1f)); Switch(art, onArt) }
