@@ -93,12 +93,13 @@ class InkToolsTest {
         // el borrador de píxel cruza en un solo salto: corta en dos
         v.tool = Tool.ERASER; v.eraserRadius = 12f; v.eraserPixel = true; drag(v, 550f, 200f, 550f, 400f, 1)
         assertEquals(2, pg.strokes.size); v.undo(); assertEquals(1, pg.strokes.size)
-        // tachar con el bolígrafo borra lo escrito y el tachón no queda
-        pen(v); clock += 50; val t0 = clock; ev(v, MotionEvent.ACTION_DOWN, 390f, 285f, t0)
+        // tachar con el bolígrafo borra lo escrito (tres palos, como una palabra) y el tachón no queda
+        pen(v); v.clearPage(); for (px in listOf(450f, 550f, 650f)) drag(v, px, 275f, px + 10f, 325f)
+        assertEquals(3, pg.strokes.size); clock += 50; val t0 = clock; ev(v, MotionEvent.ACTION_DOWN, 390f, 285f, t0)
         var x = 390f
         for (pasada in 0 until 6) { val fin = if (pasada % 2 == 0) 710f else 390f; val x0 = x
             for (i in 1..16) ev(v, MotionEvent.ACTION_MOVE, x0 + (fin - x0) * i / 16, 285f + pasada * 5f + i * 5f / 16, t0); x = fin }
         ev(v, MotionEvent.ACTION_UP, x, 315f, t0)
-        assertEquals("tachado", 0, pg.strokes.size); v.undo(); assertEquals("un deshacer lo devuelve", 1, pg.strokes.size)
+        assertEquals("tachado", 0, pg.strokes.size); v.undo(); assertEquals("un deshacer lo devuelve", 3, pg.strokes.size)
     }
 }
