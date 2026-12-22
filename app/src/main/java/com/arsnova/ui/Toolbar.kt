@@ -45,7 +45,7 @@ import kotlinx.serialization.json.Json
 val StyleNames = listOf("Bolígrafo", "Pluma estilográfica", "Lápiz", "Pincel", "Monolínea", "Rotulador", "Resaltador", "Caligrafía", "Neón", "Acuarela", "Puntillismo", "Cinta", "Crayón", "Línea discontinua")
 
 @Serializable
-data class Slot(val tool: Tool, val style: Int, val color: Int, val width: Float, val stab: Float = 0.2f, val mode: Int = 0) {
+data class Slot(val tool: Tool, val style: Int, val color: Int, val width: Float, val stab: Float = 0.2f, val mode: Int = 0, val sens: Float = 0.5f) {
     val name get() = when (tool) { Tool.ERASER -> "Borrador"; Tool.LASSO -> "Lazo"; Tool.TEXT -> "Texto"; Tool.TAPE -> "Cinta para ocultar"; Tool.LASER -> "Puntero láser"; else -> StyleNames[style] }
 }
 
@@ -380,6 +380,11 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
             }
             if (ink) {
                 Stepper("Estabilización", Math.round(s.stab * 100).toFloat(), 0f..100f, 1f, "%") { onChange(s.copy(stab = it / 100f)) }
+                if (s.tool == Tool.PEN) {
+                    Stepper("Sensibilidad a la presión", Math.round(s.sens * 100).toFloat(), 0f..100f, 1f, "%") { onChange(s.copy(sens = it / 100f)) }
+                    var scr by remember { mutableStateOf(prefs.getBoolean("scribbleErase", true)) }
+                    Toggle("Tachar para borrar", "Con bolígrafo, pluma o monolínea: tacha de ida y vuelta lo escrito", scr) { scr = it; pref("scribbleErase", it) }
+                }
                 Stepper("Opacidad", Math.round((s.color ushr 24) / 2.55f).toFloat(), 10f..100f, 1f, "%") { onChange(s.copy(color = (s.color and 0x00FFFFFF) or ((it * 2.55f).toInt().coerceIn(20, 255) shl 24))) }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) { Text("Enderezar líneas y figuras", Modifier.weight(1f), color = cs.onSurface); Switch(shapesOn, onShapes) }
                 var snapA by remember { mutableStateOf(prefs.getBoolean("shapeSnap", true)) }

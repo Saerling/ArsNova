@@ -36,6 +36,10 @@ class InkView(context: Context) : View(context) {
     var stabilize = 0f
     var shapesOn = true
     var eraserPixel = false
+    /** Tachar con el bolígrafo o la pluma (ida y vuelta sobre lo escrito) lo borra, como en Notability y Goodnotes. */
+    var scribbleErase = true
+    /** Cuánto cambia el grosor con la presión: 0 nada, 0,5 como antes, 1 el doble. */
+    var pressSens = 0.5f
     var tapeWidth = 40f
     var tapePattern = 0
     /** Cinta: 0 recta (de extremo a extremo), 1 libre (sigue el trazo), 2 rectángulo (se arrastra de esquina a esquina). */
@@ -110,7 +114,7 @@ class InkView(context: Context) : View(context) {
                     val ids = strokes.keys.toSet(); postOnAnimation { postOnAnimation { runCatching { v.removeFinishedStrokes(ids) } } } } }) }
     private var wetId: androidx.ink.authoring.InProgressStrokeId? = null
     /** Estilos que la capa sabe imitar: bolígrafo y pluma (con presión), monolínea y rotulador (grosor fijo). */
-    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !curHl && !snapped && !shaping && stabilize < 0.5f && curStyle in WET_STYLES
+    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !curHl && !snapped && !shaping && stabilize < 0.5f && kotlin.math.abs(pressSens - 0.5f) < 0.15f && curStyle in WET_STYLES
     private fun wetBrush(): androidx.ink.brush.Brush {
         val fam = if (curStyle == 4 || curStyle == 5) androidx.ink.brush.StockBrushes.marker() else androidx.ink.brush.StockBrushes.pressurePen()
         return androidx.ink.brush.Brush.createWithColorIntArgb(fam, color, (penWidth * scale).coerceAtLeast(1f), 0.1f)
@@ -166,6 +170,7 @@ class InkView(context: Context) : View(context) {
     private var snapped = false; private var sx0 = 0f; private var sy0 = 0f; private var sigX = 0f; private var sigY = 0f
     private val erased = ArrayList<Pair<Int, Stroke>>()
     private var ex = -1f; private var ey = -1f
+    private var lex = 0f; private var ley = 0f
     private val lasso = Path()
     private val sel = ArrayList<Stroke>(); private val selIt = ArrayList<Item>(); private val selBounds = RectF()
     private var resizing = false; private var selF = 1f
@@ -306,7 +311,7 @@ class InkView(context: Context) : View(context) {
     private val holdToErase = Runnable {
         if (holdErase && mode == Mode.DRAW && isStylus && !snapped && curStyle != 11 && page != null) {
             dropWet(); removeCallbacks(snap); curN = 0; predN = 0; mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = downSX; ey = downSY
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); val q = toPage(ex, ey); eraseAt(q[0], q[1]); invalidate()
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); val q = toPage(ex, ey); lex = q[0]; ley = q[1]; eraseAt(q[0], q[1]); invalidate()
         }
     }
 
@@ -662,7 +667,7 @@ class InkView(context: Context) : View(context) {
                 downSX = sx; downSY = sy; removeCallbacks(holdToErase); if (isStylus && holdErase && !eraserBtn) postDelayed(holdToErase, 480)
                 if (wetOk()) wetId = runCatching { wet!!.startStroke(e, pid, wetBrush()) }.getOrNull()
             }
-            Tool.ERASER -> { mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = sx; ey = sy; eraseAt(x, y); onInking(true) }
+            Tool.ERASER -> { mode = Mode.ERASE; erased.clear(); pieces.clear(); ex = sx; ey = sy; lex = x; ley = y; eraseAt(x, y); onInking(true) }
             Tool.TAPE -> { val hitT = tapeAt(x, y)
                 if (hitT != null) { hitT.hid = !hitT.hid; repaint(page!!, hitT.bounds); mode = Mode.NONE; onChange() }
                 else { clearSelection(); mode = Mode.DRAW; curHl = false; curStyle = 11; curN = 0; snapped = true; shapeLocked = false; shaping = false; rectH = 2f; sx0 = x; sy0 = y; add(x, y, 0.5f); add(x, y, 0.5f) } }
@@ -681,7 +686,8 @@ class InkView(context: Context) : View(context) {
     /** El lápiz da presión real; con el dedo se simula con la velocidad (rápido = fino). */
     private fun pressure(p: Float): Float { if (!isStylus) return fingerP
         val n = if (pLo == 0f && pHi == 1f) p else ((p - pLo) / (pHi - pLo)).coerceIn(0.03f, 1f)   // calibrada a tu mano
-        return if (pressCurve == 1f) n else Math.pow(n.coerceIn(0f, 1f).toDouble(), pressCurve.toDouble()).toFloat() }
+        val v = if (pressCurve == 1f) n else Math.pow(n.coerceIn(0f, 1f).toDouble(), pressCurve.toDouble()).toFloat()
+        return if (curHl || pressSens == 0.5f) v else (0.5f + (v - 0.5f) * 2f * pressSens).coerceIn(0.03f, 1f) }
 
     private fun moveDraw(e: MotionEvent) {
         val i = e.findPointerIndex(pid); if (i < 0) return
@@ -696,6 +702,8 @@ class InkView(context: Context) : View(context) {
         pred?.let { pe ->
             val pi = pe.findPointerIndex(pid).coerceAtLeast(0)
             val q = toPage(pe.getX(pi), pe.getY(pi))
+            // con estabilización la punta predicha (cruda) se adelantaba torcida: se acerca al trazo ya filtrado
+            if (stabilize > 0.01f) { q[0] = cur[curN - 3] + (q[0] - cur[curN - 3]) * (1f - stabilize); q[1] = cur[curN - 2] + (q[1] - cur[curN - 2]) * (1f - stabilize) }
             if (curN + 3 > cur.size) cur = cur.copyOf(cur.size * 2)
             cur[curN] = q[0]; cur[curN + 1] = q[1]; cur[curN + 2] = cur[curN - 1]; predN = 3
             pe.recycle()
@@ -794,31 +802,43 @@ class InkView(context: Context) : View(context) {
 
     private fun eraseAt(x: Float, y: Float) {
         val p = page!!; val r = eraserRadius / scale; var hit = false; val dirty = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        // se borra todo lo barrido desde la muestra anterior, no solo el círculo de ahora
+        val ax = lex; val ay = ley; lex = x; ley = y
         for (idx in p.strokes.indices.reversed()) {
             val s = p.strokes[idx]; val b = s.bounds
-            if (x < b.left - r || x > b.right + r || y < b.top - r || y > b.bottom + r) continue
+            if (maxOf(ax, x) < b.left - r || minOf(ax, x) > b.right + r || maxOf(ay, y) < b.top - r || minOf(ay, y) > b.bottom + r) continue
             if (tool == Tool.ERASER && ((eraseOnly == 1 && !s.hl) || (eraseOnly == 2 && s.style != 11))) continue
-            val lim = (r + s.width / 2).let { it * it }; val a = s.pts
+            val lim = r + s.width / 2
             if (eraserPixel && s.style != 11) {
-                // Borrador de píxel: parte el trazo en los tramos que quedan fuera del círculo.
-                val keep = BooleanArray(a.size / 3) { k -> val dx = a[3 * k] - x; val dy = a[3 * k + 1] - y; dx * dx + dy * dy > (r * r) }
-                if (keep.all { it }) continue
+                // Borrador de píxel: corta el trazo justo en el borde del círculo.
+                val keep = Borrado.cortar(s.pts, ax, ay, x, y, lim) ?: continue
                 p.strokes.removeAt(idx); if (!pieces.remove(s)) erased += idx to s
-                var k = 0
-                while (k < keep.size) { if (!keep[k]) { k++; continue }; val st = k; while (k < keep.size && keep[k]) k++
-                    if (k - st >= 2) { val np = s.copy(System.nanoTime() + k, a.copyOfRange(st * 3, k * 3)).also { it.fill = 0 }; p.strokes.add(np); pieces += np } }
+                keep.forEachIndexed { k, a -> val np = s.copy(System.nanoTime() + k, a).also { it.fill = 0 }; p.strokes.add(np); pieces += np }
                 hit = true; dirty.union(b); continue
             }
-            if (dist2(s, x, y) <= lim) { p.strokes.removeAt(idx); erased += idx to s; hit = true; dirty.union(b) }
+            if (Borrado.toca(s.pts, ax, ay, x, y, lim)) { p.strokes.removeAt(idx); erased += idx to s; hit = true; dirty.union(b) }
         }
         if (hit) repaint(p, dirty)
         invalidate()
     }
 
+    /** Si el trazo que se acaba de hacer es un tachón sobre algo escrito, borra eso (y el tachón no queda). */
+    private fun scribble(p: Page): Boolean {
+        if (!scribbleErase || !isStylus || curHl || snapped || shaping || curStyle !in SCRIBBLE_STYLES) return false
+        val cand = p.strokes.filter { !it.hl && it.style != 11 && it.fill == 0 }
+        val hits = Borrado.tachados(cur, curN, cand.map { it.pts }, dp(20f) / scale)
+        if (hits.isEmpty()) return false
+        val gone = ArrayList<Pair<Int, Stroke>>(); val dirty = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        for (h in hits) { val s = cand[h]; val i = p.strokes.indexOf(s); if (i >= 0) { p.strokes.removeAt(i); gone += i to s; dirty.union(s.bounds) } }
+        push(Op.Remove(gone)); curN = 0; repaint(p, dirty); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onChange()
+        return true
+    }
+
     private fun endDraw(e: MotionEvent? = null) {
         removeCallbacks(holdToErase); removeCallbacks(snap); predN = 0; onInking(false)
-        wetId?.let { id -> wetId = null; if (e == null || runCatching { wet!!.finishStroke(e, pid, id) }.isFailure) runCatching { wet?.cancelStroke(id) } }
         val p = page ?: return
+        if (mode == Mode.DRAW && scribble(p)) { dropWet(); invalidate(); return }
+        wetId?.let { id -> wetId = null; if (e == null || runCatching { wet!!.finishStroke(e, pid, id) }.isFailure) runCatching { wet?.cancelStroke(id) } }
         when (mode) {
             Mode.DRAW -> if (curN >= 3 && !(curStyle == 11 && (curN <= 3 || (!tapeFree && hypot(cur[curN - 3] - cur[0], cur[curN - 2] - cur[1]) * scale < dp(6f))))) {
                 // el estabilizador va un poco por detrás: el trazo termina donde de verdad se levantó el lápiz
@@ -991,7 +1011,7 @@ class InkView(context: Context) : View(context) {
         mode = Mode.NONE; postInvalidateOnAnimation()
     }
 
-    companion object { private val WET_STYLES = setOf(0, 1, 4, 5); const val DESK = 0xFFE9E5DC.toInt()
+    companion object { private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4); const val DESK = 0xFFE9E5DC.toInt()
         /** MotionEvent.FLAG_CANCELED (API 33). */
         private const val FLAG_CANCELED = 0x20 }
 }

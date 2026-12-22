@@ -22,3 +22,7 @@ Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (a
 3. Mapear pinceles: bolígrafo → `StockBrushes.pressurePen`, rotulador → `marker`, resaltador → `highlighter`; el resto se queda con el motor propio.
 4. Medir con un vídeo a 240 fps en la tablet; si mejora, pasar el resto de pinceles con `BrushFamily` propios.
 5. Mantener la lectura del formato actual con la prueba `EstabilidadTest.abreNotasAntiguas`.
+
+## Borrado (`Borrado.kt`)
+- El borrador barre una cápsula entre muestra y muestra (no deja saltos al ir rápido); el de píxel corta justo en el borde del círculo, contando el grosor del trazo.
+- Tachar para borrar: bolígrafo, pluma o monolínea, al menos cinco pasadas sobre lo escrito. Se apaga en el panel del lápiz.

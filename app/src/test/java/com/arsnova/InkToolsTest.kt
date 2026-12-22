@@ -87,4 +87,18 @@ class InkToolsTest {
         v.deleteSelection(); assertEquals(0, pg.strokes.size); v.undo(); assertEquals(2, pg.strokes.size)
         v.lassoMask = 2; drag(v, 350f, 250f, 750f, 400f); v.deleteSelection(); assertEquals("con el filtro solo cae el resaltador", 1, pg.strokes.size); assertTrue(!pg.strokes[0].hl)
     }
+
+    @Test fun eraserBetweenSamplesAndScribble() { val (v, pg) = view(); pen(v)
+        drag(v, 400f, 300f, 700f, 300f, 30)
+        // el borrador de píxel cruza en un solo salto: corta en dos
+        v.tool = Tool.ERASER; v.eraserRadius = 12f; v.eraserPixel = true; drag(v, 550f, 200f, 550f, 400f, 1)
+        assertEquals(2, pg.strokes.size); v.undo(); assertEquals(1, pg.strokes.size)
+        // tachar con el bolígrafo borra lo escrito y el tachón no queda
+        pen(v); clock += 50; val t0 = clock; ev(v, MotionEvent.ACTION_DOWN, 390f, 285f, t0)
+        var x = 390f
+        for (pasada in 0 until 6) { val fin = if (pasada % 2 == 0) 710f else 390f; val x0 = x
+            for (i in 1..16) ev(v, MotionEvent.ACTION_MOVE, x0 + (fin - x0) * i / 16, 285f + pasada * 5f + i * 5f / 16, t0); x = fin }
+        ev(v, MotionEvent.ACTION_UP, x, 315f, t0)
+        assertEquals("tachado", 0, pg.strokes.size); v.undo(); assertEquals("un deshacer lo devuelve", 1, pg.strokes.size)
+    }
 }
