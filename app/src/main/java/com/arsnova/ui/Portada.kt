@@ -196,7 +196,8 @@ fun Portada(cifra: String, frase: String, aviso: Pair<String, String>, sube: () 
             drawRect(Color(0xFF0B0B0D))
             luz?.let { drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low) }
         }
-        Canvas(Modifier.fillMaxSize().graphicsLayerFuera()) {
+        // la capa aparte (una pantalla entera de memoria) solo hace falta mientras hay ojos, que son huecos en el signo
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (ojos.value > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) {
             val s = sube().coerceIn(0f, 1f)
             val r = radio.toPx()
             signo(Offset(size.width / 2, size.height * cy * (1f - .34f * s)), mezcla(r, r * .6f, s), Color.White, cierra.value, if (escribe.value >= 1f) 0f else escribe.value, ojos.value)
@@ -216,5 +217,4 @@ fun Portada(cifra: String, frase: String, aviso: Pair<String, String>, sube: () 
     }
 }
 
-private fun Modifier.graphicsLayerFuera() = this.then(Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen))
 private fun Modifier.graphicsLayerApaga(sube: () -> Float) = this.then(Modifier.graphicsLayer { val s = sube().coerceIn(0f, 1f); alpha = 1f - sm(.05f, .5f, s); translationY = -40.dp.toPx() * s })
