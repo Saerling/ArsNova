@@ -1,0 +1,36 @@
+name: Medir consumo
+on:
+  push: { branches: [main], paths: ['tools/medir/**', '.github/workflows/medir.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - name: APK publicado
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download "$(cat tools/medir/version)" -p '*.apk' -O app.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: bash tools/medir/medir.sh
+      - name: Publicar en la rama "medidas"
+        if: always()
+        run: |
+          U="https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}"
+          mkdir -p /tmp/m && cd /tmp/m && git init -q -b medidas
+          git pull -q "$U" medidas || true
+          cp "$GITHUB_WORKSPACE"/medidas/* . 2>/dev/null || true
+          git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "medidas $(cat $GITHUB_WORKSPACE/tools/medir/version)" || exit 0
+          git push -qf "$U" medidas
