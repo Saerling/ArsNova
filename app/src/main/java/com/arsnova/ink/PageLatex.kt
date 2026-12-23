@@ -11,7 +11,7 @@ import com.arsnova.data.Stroke
  * 1. La tinta se junta en grupos por renglón (palabras de una línea, numerador/raya/denominador de una fracción),
  *    a la escala de la letra; los trazos muy grandes de un dibujo quedan aparte.
  * 2. Cada grupo pasa por el decisor ([Router]): el texto lo lee ML Kit ([Recognizer]) y las fórmulas [MathInk].
- *    Lo que no se parece claramente a nada, o la fórmula que el modelo lee sin ninguna seguridad, cuenta como dibujo.
+ *    Lo que no se parece a texto ni a fórmula, o la fórmula que el modelo lee sin ninguna seguridad, cuenta como dibujo.
  * 3. Los grupos se ordenan en renglones; una fórmula metida en un renglón de texto sale en línea (`$…$`), una fórmula
  *    sola en su renglón sale como ecuación aparte. Los textos y fórmulas ya tecleados entran en su sitio.
  */
@@ -75,8 +75,11 @@ object PageLatex {
         for (g in groups(p.strokes.filter { it !in rules })) {
             val box = RectF(g[0].bounds); g.forEach { box.union(it.bounds) }
             val pr = router?.classify(g)
-            var kind = when { pr == null -> Router.Kind.TEXT; pr.of(Router.Kind.FORMULA) >= 0.5f -> Router.Kind.FORMULA
-                pr.of(pr.top) < 0.45f -> Router.Kind.DRAWING; else -> pr.top }
+            // dibujo solo si el decisor casi no ve texto ni fórmula: si duda entre las dos, se lee (antes se perdían renglones enteros)
+            var kind = when { pr == null -> Router.Kind.TEXT
+                pr.of(Router.Kind.TEXT) + pr.of(Router.Kind.FORMULA) < 0.2f -> Router.Kind.DRAWING
+                pr.of(Router.Kind.FORMULA) >= pr.of(Router.Kind.TEXT) -> Router.Kind.FORMULA
+                else -> Router.Kind.TEXT }
             var s = ""
             if (kind == Router.Kind.FORMULA) {
                 val r = math?.recognizeStrokes(g)
