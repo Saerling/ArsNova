@@ -6,7 +6,7 @@ permissions: { contents: write }
 jobs:
   medir:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: KVM
@@ -15,7 +15,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - name: APK publicado
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download "$(cat tools/medir/version)" -p '*.apk' -O app.apk
+        run: for t in $(cat tools/medir/version); do gh release download "$t" -p '*.apk' -O app-$t.apk; done
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -32,5 +32,5 @@ jobs:
           mkdir -p /tmp/m && cd /tmp/m && git init -q -b medidas
           git pull -q "$U" medidas || true
           cp "$GITHUB_WORKSPACE"/medidas/* . 2>/dev/null || true
-          git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "medidas $(cat $GITHUB_WORKSPACE/tools/medir/version)" || exit 0
+          git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "medidas $(echo $(cat $GITHUB_WORKSPACE/tools/medir/version))" || exit 0
           git push -qf "$U" medidas

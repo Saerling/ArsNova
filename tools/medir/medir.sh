@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Consumo de la app en un emulador de tableta. El mismo guion antes y después: solo cambia el APK.
 set -u
-TAG=$(cat tools/medir/version); P=com.arsnova; A=$P/.MainActivity
-mkdir -p medidas; R=medidas/$TAG.txt; : > $R
+P=com.arsnova; A=$P/.MainActivity
+mkdir -p medidas
 say() { echo "$*" | tee -a $R; }
+ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # si el emulador se cae, no esperar para siempre
 adb root; adb wait-for-device; sleep 3
+# todas las versiones de tools/medir/version, una tras otra en el mismo emulador y con el mismo guion
+for TAG in $(cat tools/medir/version); do
+R=medidas/$TAG.txt; : > $R
+adb uninstall $P >/dev/null 2>&1
 say "version $TAG"
-say "apk_bytes $(stat -c%s app.apk)"
-adb install -r -g app.apk
+say "apk_bytes $(stat -c%s app-$TAG.apk)"
+adb install -r -g app-$TAG.apk
 APPDIR=$(adb shell pm path $P | head -1 | sed 's/package://; s#/base.apk##' | tr -d '\r')
 say "instalado_recien_kb $(adb shell du -sk $APPDIR | cut -f1)"
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
@@ -27,6 +32,11 @@ for i in 1 2 3 4 5 6 7 8 9; do
 done
 say "arranque_ms $T"
 say "arranque_mediana_ms $(echo $T | tr ' ' '\n' | sort -n | sed -n 5p)"
+# restos de una importación cortada (50 MB, como los que deja StarNote): ¿siguen después de abrir la app?
+adb shell am force-stop $P
+adb shell mkdir -p /data/data/$P/cache; adb shell dd if=/dev/zero of=/data/data/$P/cache/starnote-resto.zip bs=1048576 count=50 2>/dev/null
+adb shell chown -R $U:$U /data/data/$P/cache; adb shell restorecon -R /data/data/$P/cache
+sleep 2
 adb shell am force-stop $P; sleep 2
 adb shell am start -W -n $A >/dev/null; sleep 1; adb exec-out screencap -p > medidas/$TAG-1-apertura.png
 sleep 14; adb exec-out screencap -p > medidas/$TAG-2-inicio.png
@@ -50,14 +60,14 @@ PY
   adb shell input tap $(cat /tmp/xy); sleep 3
 }
 foto() { adb exec-out screencap -p > medidas/$TAG-$1.png; }
-if tocar "Entrenar"; then foto 3-entrenar; tocar "Inicio"; fi
-if tocar "Ajustes"; then foto 4-ajustes; adb shell input keyevent 4; sleep 2; fi
-if tocar "Termodinámica"; then sleep 4; foto 5-nota
-  say "memoria_con_nota_abierta_pss_kb $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1 | grep -oE '[0-9]+' | head -1)"
-  adb shell input keyevent 4; sleep 2; fi
-adb shell input keyevent 3; sleep 6
-say "memoria_en_segundo_plano_pss_kb $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1 | grep -oE '[0-9]+' | head -1)"
+pss() { adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1 | grep -oE '[0-9]+' | head -1; }
+say "restos_de_importar_que_quedan_kb $(adb shell "du -sk /data/data/$P/cache/starnote-resto.zip 2>/dev/null || echo 0" | awk '{print $1}')"
 say "datos_kb $(adb shell du -sk /data/data/$P | cut -f1)"
 say "cache_kb $(adb shell du -sk /data/data/$P/cache | cut -f1)"
 say "instalado_kb $(adb shell du -sk $APPDIR | cut -f1)"
+if tocar "Entrenar"; then foto 3-entrenar; tocar "Inicio"; fi
+if tocar "Ajustes"; then foto 4-ajustes; adb shell input keyevent 4; sleep 2; fi
+adb shell input keyevent 3; sleep 6
+say "memoria_en_segundo_plano_pss_kb $(pss)"
 adb logcat -d -b crash | grep -m20 -E "FATAL|$P" | tee -a $R
+done
