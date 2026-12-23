@@ -166,9 +166,11 @@ class InkView(context: Context) : View(context) {
                     val ids = strokes.keys.toSet(); postOnAnimation { postOnAnimation { runCatching { v.removeFinishedStrokes(ids) } } } } }) }
     private var wetId: androidx.ink.authoring.InProgressStrokeId? = null
     /** Estilos que la capa sabe imitar: bolígrafo y pluma (con presión), monolínea y rotulador (grosor fijo). */
-    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !inBox && rulerSide == 0 && !curHl && !snapped && !shaping && stabilize < 0.5f && kotlin.math.abs(pressSens - 0.5f) < 0.15f && curStyle in WET_STYLES
+    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !inBox && rulerSide == 0 && !curHl && !snapped && !shaping && stabilize <= 0.7f && curStyle in WET_STYLES &&
+        (if (curStyle == 0) pressSens <= 0.65f else kotlin.math.abs(pressSens - 0.5f) < 0.15f)
     private fun wetBrush(): androidx.ink.brush.Brush {
-        val fam = if (curStyle == 4 || curStyle == 5) androidx.ink.brush.StockBrushes.marker() else androidx.ink.brush.StockBrushes.pressurePen()
+        // el bolígrafo de fábrica es casi uniforme: la capa rápida lo pinta de grosor fijo, como queda al soltar
+        val fam = if (curStyle == 4 || curStyle == 5 || (curStyle == 0 && pressSens < 0.35f)) androidx.ink.brush.StockBrushes.marker() else androidx.ink.brush.StockBrushes.pressurePen()
         return androidx.ink.brush.Brush.createWithColorIntArgb(fam, color, (penWidth * scale).coerceAtLeast(1f), 0.1f)
     }
     private fun dropWet() { val id = wetId ?: return; wetId = null; runCatching { wet?.cancelStroke(id) }; invalidate() }
@@ -230,7 +232,9 @@ class InkView(context: Context) : View(context) {
     private var resizing = false; private var selF = 1f
     private var rotating = false; private var selA = 0f; private var rotA0 = 0f
     private var navLock = false
-    private val euroX = OneEuro(4f, 0.012f); private val euroY = OneEuro(4f, 0.012f); private var euroT = 0L
+    private val est = Estabilizador()
+    /** Radio de la estabilización en unidades de hoja: hasta ~0,5 mm en pantalla al 100 %. */
+    private fun estR() = minOf(stabilize * dp(3f) / inkScale, 6f)
     var onTextEdit: (Item, Boolean) -> Unit = { _, _ -> }
     private var selDx = 0f; private var selDy = 0f; private var lastX = 0f; private var lastY = 0f
     private var lfx = 0f; private var lfy = 0f; private var lspan = 0f
@@ -884,8 +888,8 @@ class InkView(context: Context) : View(context) {
                 clearSelection(); mode = Mode.DRAW; curHl = t == Tool.HIGHLIGHTER; curStyle = if (curHl) 6 else penStyle; curN = 0; snapped = false; shapeLocked = false
                 live.reset(); tiltSum = 0f; tiltN = 0; snapClosed = false; predN = 0
                 shaping = (shape > 0 && !curHl) || (curHl && hlStraight); if (shaping) { snapped = true; sx0 = x; sy0 = y }
-                euroX.reset(); euroY.reset(); euroX.filter(x, 0.004f); euroY.filter(y, 0.004f); euroT = e.eventTime
-                rawX = x; rawY = y; rawP = pressure(e.getPressure(i)); add(x, y, rawP); sigX = sx; sigY = sy; if (rulerSide == 0) postSnap(); onInking(true)
+                est.reset()
+                rawX = x; rawY = y; rawP = pressure(e.getPressure(i)); add(x, y, rawP); est.add(x, y, cur, estR()); sigX = sx; sigY = sy; if (rulerSide == 0) postSnap(); onInking(true)
                 downSX = sx; downSY = sy; removeCallbacks(holdToErase); if (isStylus && holdErase && !eraserBtn) postDelayed(holdToErase, 480)
                 if (wetOk()) wetId = runCatching { wet!!.startStroke(e, pid, wetBrush()) }.getOrNull()
             }
@@ -925,7 +929,7 @@ class InkView(context: Context) : View(context) {
             val pi = pe.findPointerIndex(pid).coerceAtLeast(0)
             val q = toPage(pe.getX(pi), pe.getY(pi))
             // con estabilización la punta predicha (cruda) se adelantaba torcida: se acerca al trazo ya filtrado
-            if (stabilize > 0.01f) { q[0] = cur[curN - 3] + (q[0] - cur[curN - 3]) * (1f - stabilize); q[1] = cur[curN - 2] + (q[1] - cur[curN - 2]) * (1f - stabilize) }
+            if (stabilize > 0.7f) { q[0] = cur[curN - 3] + (q[0] - cur[curN - 3]) * (1f - stabilize); q[1] = cur[curN - 2] + (q[1] - cur[curN - 2]) * (1f - stabilize) }
             if (curN + 3 > cur.size) cur = cur.copyOf(cur.size * 2)
             cur[curN] = q[0]; cur[curN + 1] = q[1]; cur[curN + 2] = cur[curN - 1]; predN = 3
             pe.recycle()
@@ -959,18 +963,15 @@ class InkView(context: Context) : View(context) {
                 if (rulerSide == 0 && hypot(sx - sigX, sy - sigY) > 6f) { sigX = sx; sigY = sy; postSnap() }
                 rawX = x; rawY = y; rawP = pressure(pr)
                 if (hypot(x - cur[curN - 3], y - cur[curN - 2]) * inkScale < 0.8f) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
-                // Estabilización: filtro 1 € (suaviza el temblor cuando vas despacio y no frena cuando vas rápido).
-                // En la mitad alta del control se suma una "cuerda" corta para líneas y curvas largas muy limpias.
+                // Estabilización: la punta no se retrasa (ver Estabilizador). Solo por encima del 70 % se suma una
+                // "cuerda" corta, para quien quiere líneas y curvas largas muy limpias a cambio de algo de arrastre.
                 val bx = cur[curN - 3]; val by = cur[curN - 2]; var gx = x; var gy = y
-                if (stabilize > 0.01f) {
-                    val dt = (time - euroT).coerceIn(1L, 40L) / 1000f; euroT = time
-                    val cut = 0.9f + 13f * (1f - stabilize) * (1f - stabilize); euroX.minCutoff = cut; euroY.minCutoff = cut
-                    gx = euroX.filter(x, dt); gy = euroY.filter(y, dt)
-                    val rope = Math.pow(((stabilize - 0.5f) * 2f).coerceAtLeast(0f).toDouble(), 1.5).toFloat() * dp(8f) / inkScale
-                    if (rope > 0.01f) { val d = hypot(gx - bx, gy - by); if (d <= rope) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
-                        val f = (d - rope) / d; gx = bx + (gx - bx) * f; gy = by + (gy - by) * f }
-                }
+                val rope = Math.pow(((stabilize - 0.7f) / 0.3f).coerceIn(0f, 1f).toDouble(), 1.5).toFloat() * dp(8f) / inkScale
+                if (rope > 0.01f) { val d = hypot(gx - bx, gy - by); if (d <= rope) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
+                    val f = (d - rope) / d; gx = bx + (gx - bx) * f; gy = by + (gy - by) * f }
+                val seguido = est.size == curN / 3
                 add(gx, gy, pressure(pr))
+                if (seguido) est.add(gx, gy, cur, estR())
             }
             Mode.ERASE -> { ex = sx; ey = sy; eraseAt(x, y) }
             Mode.LASER -> { if (laserDot) laser.clear(); val t = laserNow(); laser.add(floatArrayOf(sx, sy, t, 0f)) }

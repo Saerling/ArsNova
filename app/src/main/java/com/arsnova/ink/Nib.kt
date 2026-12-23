@@ -91,7 +91,7 @@ object Nib {
         // muestra más avanzada que ya no cambiará: fuera del afinado de salida y con margen para el suavizado y la curva
         var sRaw = -1
         if (stable != null && total * 0.4f > max(pen.taperIn, pen.taperOut) * width && total > width) {
-            val lim = total - pen.taperOut * width - width; var i = m - 6
+            val lim = total - pen.taperOut * width - width - 8f; var i = m - 6   // 8 = margen de la estabilización
             while (i > 0 && run[i] > lim) i--
             sRaw = i
         }

@@ -55,7 +55,7 @@ object Slots {
     const val BALL_SENS = 0.15f
     private val json = Json { ignoreUnknownKeys = true }
     /** Como en Apple: cada lápiz es su propio botón, con su color, grosor y estabilización. */
-    val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 3.5f, sens = BALL_SENS), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f),
+    val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 0.4f * UNIDADES_MM, 0.5f, sens = BALL_SENS), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f, 0.5f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f, 0.5f),
         Slot(Tool.HIGHLIGHTER, 6, 0xFFF2B705.toInt(), 28f, 0.5f), Slot(Tool.ERASER, 0, 0, 16f), Slot(Tool.LASSO, 0, 0, 0f), Slot(Tool.TAPE, 0, 0xFF7FB3D5.toInt(), 44f), Slot(Tool.LASER, 0, 0xFFFF3B30.toInt(), 8f))
     /** Orden de estilos de lápiz: los que tienen Goodnotes, Notability, StarNote, Noteshelf o Huawei Notes. */
     val penOrder = listOf(0, 1, 14, 2, 3, 7, 5)
@@ -68,9 +68,17 @@ object Slots {
         else -> s.copy(style = 5)
     }
     fun fresh(t: Tool, style: Int = 0) = when (t) { Tool.HIGHLIGHTER -> defaults[3]; Tool.ERASER -> defaults[4]; Tool.LASSO -> defaults[5]; Tool.TAPE -> defaults[6]; Tool.LASER -> defaults[7]
-        else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), if (style == 3) 9f else 4f, sens = if (base(style) == 0) BALL_SENS else 0.5f) }
+        else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), when { style == 3 -> 9f; base(style) == 0 -> 0.4f * UNIDADES_MM; else -> 4f }, 0.5f, sens = if (base(style) == 0) BALL_SENS else 0.5f) }
     fun load(p: SharedPreferences): List<Slot> = runCatching { json.decodeFromString<List<Slot>>(p.getString("slots2", null)!!) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        ?.map(::migrate) ?: defaults
+        ?.map(::migrate).let { l -> enMilimetros(p, l ?: defaults) }
+    /** Una sola vez: los lápices guardados con los grosores de fábrica de antes pasan a 0,40 mm y 50 % de estabilización. */
+    private fun enMilimetros(p: SharedPreferences, l: List<Slot>): List<Slot> {
+        if (p.getBoolean("mm1", false)) return l
+        val n = l.map { s -> if (s.tool != Tool.PEN) s else s.copy(
+            width = if (base(s.style) == 0 && (s.width == 3.5f || s.width == 4f)) 0.4f * UNIDADES_MM else s.width,
+            stab = if (s.stab == 0.2f) 0.5f else s.stab) }
+        p.edit().putBoolean("mm1", true).apply(); save(p, n); return n
+    }
     fun save(p: SharedPreferences, s: List<Slot>) = p.edit().putString("slots2", json.encodeToString(s)).apply()
     fun loadSwatches(p: SharedPreferences): List<Int> = p.getString("swatches", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 5 }
         ?: listOf(0xFF1D1B18, 0xFF2D5BD9, 0xFF34C759, 0xFFFFCC00, 0xFFFF3B30).map { it.toInt() }
@@ -78,6 +86,11 @@ object Slots {
 }
 
 fun toolIcon(t: Tool) = when (t) { Tool.PEN -> ArsIcons.Pen; Tool.HIGHLIGHTER -> ArsIcons.Highlighter; Tool.ERASER -> ArsIcons.Eraser; Tool.LASSO -> ArsIcons.Lasso; Tool.TAPE -> ArsIcons.Tape; Tool.LASER -> ArsIcons.Laser; else -> ArsIcons.Text }
+/** La hoja mide 210 mm de ancho (1404 unidades): así el grosor se dice en milímetros, como en StarNote. */
+const val UNIDADES_MM = 1404f / 210f
+fun mmTxt(w: Float) = "%.2f".format(w / UNIDADES_MM)
+/** Grosor como se le muestra a la persona: en mm para lápices y resaltador. */
+fun grosorTxt(w: Float, t: Tool) = if (t == Tool.PEN || t == Tool.HIGHLIGHTER) mmTxt(w) + " mm" else wfmt(w)
 fun wfmt(w: Float) = if (kotlin.math.abs(w - Math.round(w)) < 0.01f) Math.round(w).toString() else "%.1f".format(w)
 
 /** Paleta ampliada: 12 tonos × 6 luminosidades + grises. */
@@ -168,7 +181,7 @@ fun ToolArt(s: Slot, sel: Boolean, label: Boolean = true, w: androidx.compose.ui
     Box(Modifier.width(w).height(w * 1.6f).clipToBounds().semantics { contentDescription = s.name; selected = sel }.clickable(onClick = onClick)) {
         Canvas(Modifier.fillMaxSize().offset(y = lift)) { toolArt(s, dark) }
         if (label && sel && (s.tool == Tool.PEN || s.tool == Tool.HIGHLIGHTER))
-            Text(s.width.toInt().toString(), Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
+            Text(mmTxt(s.width), Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
     }
 }
 
@@ -255,29 +268,29 @@ fun AppleToolbar(
 
 /** Tres grosores guardados por herramienta (toca para usar, mantén para guardar el actual). */
 object Widths {
-    fun defaults(t: Tool) = when (t) { Tool.HIGHLIGHTER -> listOf(18f, 28f, 44f); Tool.ERASER -> listOf(10f, 18f, 40f); Tool.TAPE -> listOf(24f, 44f, 72f); else -> listOf(2.5f, 5f, 9f) }
+    fun defaults(t: Tool) = when (t) { Tool.HIGHLIGHTER -> listOf(18f, 28f, 44f); Tool.ERASER -> listOf(10f, 18f, 40f); Tool.TAPE -> listOf(24f, 44f, 72f); else -> listOf(0.3f, 0.4f, 0.6f).map { it * UNIDADES_MM } }
     fun load(p: SharedPreferences, t: Tool): List<Float> = p.getString("wp${t.ordinal}", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 3 } ?: defaults(t)
     fun save(p: SharedPreferences, t: Tool, l: List<Float>) = p.edit().putString("wp${t.ordinal}", l.joinToString(",")).apply()
-    fun range(t: Tool) = when (t) { Tool.HIGHLIGHTER -> 8f..70f; Tool.ERASER -> 4f..80f; Tool.TAPE -> 12f..120f; else -> 0.3f..30f }
+    fun range(t: Tool) = when (t) { Tool.HIGHLIGHTER -> 8f..70f; Tool.ERASER -> 4f..80f; Tool.TAPE -> 12f..120f; else -> 0.5f..20f }
     fun step(t: Tool) = if (t == Tool.PEN) 0.1f else 0.5f
 }
 
 /** Ajuste fino: deslizador + botones de un paso + el número, que se puede tocar para escribir el valor exacto. */
 @Composable
-internal fun Stepper(label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, unit: String = "", curve: Float = 1f, onChange: (Float) -> Unit) {
+internal fun Stepper(label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float, unit: String = "", curve: Float = 1f, decimals: Int? = null, onChange: (Float) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     fun snap(v: Float) = (Math.round(v / step) * step).coerceIn(range.start, range.endInclusive)
     val span = range.endInclusive - range.start
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-        Box(Modifier.bounceClick { typing = true }.clip(squircle(10)).background(Ars.PillFill).padding(horizontal = 10.dp, vertical = 5.dp)) { if (com.arsnova.fx.fxOn("nf_width")) com.arsnova.fx.NumeroFlow(value, MaterialTheme.typography.labelLarge, decimales = if (value % 1f == 0f) 0 else if ((value * 10f) % 1f == 0f) 1 else 2, sufijo = unit) else Text(wfmt(value) + unit, style = MaterialTheme.typography.labelLarge) }
+        Box(Modifier.bounceClick { typing = true }.clip(squircle(10)).background(Ars.PillFill).padding(horizontal = 10.dp, vertical = 5.dp)) { if (com.arsnova.fx.fxOn("nf_width")) com.arsnova.fx.NumeroFlow(value, MaterialTheme.typography.labelLarge, decimales = decimals ?: if (value % 1f == 0f) 0 else if ((value * 10f) % 1f == 0f) 1 else 2, sufijo = unit) else Text((if (decimals != null) "%.${decimals}f".format(value) else wfmt(value)) + unit, style = MaterialTheme.typography.labelLarge) }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({ onChange(snap(value - step)) }) { Text("–", style = MaterialTheme.typography.titleLarge) }
         Slider(Math.pow(((value - range.start) / span).coerceIn(0f, 1f).toDouble(), 1.0 / curve).toFloat(), { v -> onChange(snap(range.start + Math.pow(v.toDouble(), curve.toDouble()).toFloat() * span)) }, Modifier.weight(1f))
         IconButton({ onChange(snap(value + step)) }) { Icon(ArsIcons.Add, null) }
     }
-    if (typing) { var t by remember { mutableStateOf(wfmt(value)) }
+    if (typing) { var t by remember { mutableStateOf(if (decimals != null) "%.${decimals}f".format(value) else wfmt(value)) }
         AlertDialog({ typing = false }, title = { Text(label) }, text = { OutlinedTextField(t, { t = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) }, singleLine = true, shape = squircle(16),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal)) },
             confirmButton = { TextButton({ t.replace(',', '.').toFloatOrNull()?.let { onChange(it.coerceIn(range.start, range.endInclusive)) }; typing = false }) { Text("Listo") } },
@@ -302,6 +315,17 @@ fun StrokePreview(s: Slot, modifier: Modifier = Modifier, onPaper: Boolean = fal
         drawContext.canvas.nativeCanvas.let { c -> c.save(); c.scale(k, k); com.arsnova.ink.Ink.darkPaper = dark
             com.arsnova.ink.Ink.drawLive(c, pts, n * 3, s.width, style, color, if (s.tool == Tool.TAPE) s.style else 0); c.restore() }
     }
+}
+
+/** Una recta corta dibujada con el motor real. */
+@Composable
+private fun LineaMuestra(s: Slot, modifier: Modifier) = Canvas(modifier) {
+    val k = density; val w = size.width / k; val h = size.height / k
+    val pts = FloatArray(12 * 3)
+    for (i in 0 until 12) { pts[3 * i] = 2f + i / 11f * (w - 4f); pts[3 * i + 1] = h / 2; pts[3 * i + 2] = 0.5f }
+    val color = if (Color(s.color).luminance() > 0.72f) 0xFF1D1B18.toInt() else s.color
+    drawContext.canvas.nativeCanvas.let { c -> c.save(); c.scale(k, k); com.arsnova.ink.Ink.darkPaper = false
+        com.arsnova.ink.Ink.drawLive(c, pts, pts.size, s.width, s.style, color); c.restore() }
 }
 
 /** Panel de la herramienta: muestra del trazo, tipo de punta, grosor, estabilización y opacidad con ajuste fino, favoritos y colores. */
@@ -335,7 +359,13 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
                 Switch(v, on) }
             if (s.tool == Tool.PEN && Slots.base(s.style) == 0) {
                 val estilos = listOf(0, 13, 15)
-                Seg(listOf("Continuo", "Guiones", "Puntos"), estilos.indexOf(s.style).coerceAtLeast(0)) { onChange(s.copy(style = estilos[it])) }
+                // cada tipo de línea se ve como va a quedar, con el grosor y el color de ahora
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Continuo", "Guiones", "Puntos").forEachIndexed { i, l -> val on = s.style == estilos[i]
+                        Column(Modifier.weight(1f).clip(squircle(14)).background(Color(0xFFFCFCFA)).border(if (on) 2.dp else 1.dp, if (on) Ars.Text else Ars.GlassBorder, squircle(14))
+                            .clickable { onChange(s.copy(style = estilos[i])) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            LineaMuestra(s.copy(style = estilos[i]), Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 10.dp))
+                            Text(l, style = MaterialTheme.typography.labelMedium, color = Color(0xFF1D1B18)) } } }
             }
             if (s.tool == Tool.ERASER) {
                 Seg(listOf("Objeto", "Píxel"), s.style) { onChange(s.copy(style = it)) }
@@ -373,14 +403,16 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
             }
             if (s.tool != Tool.LASSO && s.tool != Tool.LASER) {
                 var presets by remember(s.tool) { mutableStateOf(Widths.load(prefs, s.tool)) }
-                Stepper("Grosor", s.width, Widths.range(s.tool), Widths.step(s.tool), curve = 2.2f) { onChange(s.copy(width = it)) }
+                val r = Widths.range(s.tool)
+                if (ink) Stepper("Grosor", s.width / UNIDADES_MM, r.start / UNIDADES_MM..r.endInclusive / UNIDADES_MM, if (s.tool == Tool.PEN) 0.05f else 0.5f, " mm", curve = 2.2f, decimals = 2) { onChange(s.copy(width = it * UNIDADES_MM)) }
+                else Stepper("Grosor", s.width, r, Widths.step(s.tool), curve = 2.2f) { onChange(s.copy(width = it)) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     presets.forEachIndexed { i, w -> val on = kotlin.math.abs(w - s.width) < 0.05f
                         Row(Modifier.weight(1f).height(38.dp).clip(squircle(14)).background(if (on) Ars.Text else Ars.PillFill)
                             .combinedClickable(onClick = { onChange(s.copy(width = w)) }, onLongClick = { presets = presets.toMutableList().also { it[i] = s.width }; Widths.save(prefs, s.tool, presets) }),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                             Box(Modifier.size((w * (if (s.tool == Tool.PEN) 1.8f else 0.4f)).coerceIn(3f, 22f).dp).clip(CircleShape).background(if (on) Ars.Bg else Ars.Text))
-                            Spacer(Modifier.width(8.dp)); Text(wfmt(w), style = MaterialTheme.typography.labelMedium, color = if (on) Ars.Bg else Ars.Text) } }
+                            Spacer(Modifier.width(8.dp)); Text(if (ink) mmTxt(w) else wfmt(w), style = MaterialTheme.typography.labelMedium, color = if (on) Ars.Bg else Ars.Text) } }
                 }
                 Text("Mantén pulsado un tamaño para guardar el grosor actual", style = MaterialTheme.typography.labelSmall, color = Ars.Muted, modifier = Modifier.padding(top = 4.dp))
             }

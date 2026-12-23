@@ -38,3 +38,11 @@ Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (a
 ## Ventana de zoom y regla (`ZoomBox.kt`, `Ruler.kt`)
 - Ventana de zoom: panel abajo (28 % del alto) con la zona marcada en la hoja; la esquina azul la arrastra. Un trazo que termina pasado el 80 % del panel la avanza tras 0,7 s. Botones: aumento, atrás, adelante, renglón nuevo y cerrar.
 - Regla: se arrastra por el centro y se gira con el tirador (se pega cada 15°). Un trazo que empieza junto a un borde sigue ese borde.
+
+## Bolígrafo como en StarNote (23 dic)
+- Grosor en milímetros (hoja de 210 mm = 1404 unidades). De fábrica 0,40 mm; atajos 0,30 · 0,40 · 0,60 mm.
+  0,40 mm es el grosor del 89 % de los trazos en las notas de StarNote del usuario (campo 5 = 4,726 a 300 ppp).
+- Estabilización sin retraso (`Estabilizar.kt`): la punta queda bajo el lápiz y se asienta lo que va detrás.
+  De fábrica 50 %. Solo por encima del 70 % se suma la "cuerda" con arrastre.
+- La capa de baja latencia vuelve a usarse con el bolígrafo (la sensibilidad de fábrica de 15 % la había apagado).
+- Guiones: tramo y hueco de 3 grosores (la medida de las líneas discontinuas guardadas por StarNote).

@@ -164,9 +164,9 @@ object Ink {
                 for (k in 1 until n / 3) { val x0 = pts[3 * k - 3]; val y0 = pts[3 * k - 2]; val x1 = pts[3 * k]; val y1 = pts[3 * k + 1]; dist += hypot(x1 - x0, y1 - y0)
                     while (dist > width * 0.8f) { dist -= width * 0.8f; c.drawCircle(x1 + (rnd.nextFloat() - .5f) * width * 0.5f, y1 + (rnd.nextFloat() - .5f) * width * 0.5f, width * (0.25f + 0.25f * pts[3 * k + 2]), fill) } }; return }
             11 -> { drawTape(c, path, width, color, hidOf); return }
-            13 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(width * 2.6f, width * 2.2f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
+            13 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(width * 3f, width * 3f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
             // puntos: trazos mínimos con punta redonda, cada punto del diámetro del grosor
-            15 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(0.01f, width * 2.4f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
+            15 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(0.01f, width * 2.5f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
         }
         if (style == 2) { if (n >= 3) drawGrafito(c, Nib.capasGrafito(pts, n, width), color); return }
         fill.color = color; fill.shader = if (style == 12) wax else null

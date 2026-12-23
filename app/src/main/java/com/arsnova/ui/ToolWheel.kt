@@ -189,7 +189,7 @@ fun ToolWheel(
                 Box(Modifier.size(54.dp).bounceClick(scale = 0.85f) { tick(); if (hasWidth) widthMode = !widthMode else close() }
                     .clip(CircleShape).background(Ars.Text.copy(alpha = if (widthMode) 0.16f else 0.07f)), contentAlignment = Alignment.Center) {
                     if (!hasWidth) Icon(ArsIcons.Close, "Cerrar", tint = Ars.Text)
-                    else if (widthMode) Text(wfmt(cur!!.width), style = MaterialTheme.typography.titleMedium, color = Ars.Text)
+                    else if (widthMode) Text(if (cur!!.tool == Tool.PEN || cur.tool == Tool.HIGHLIGHTER) mmTxt(cur.width) else wfmt(cur.width), style = MaterialTheme.typography.titleMedium, color = Ars.Text)
                     else {
                         val dot by animateDpAsState((cur!!.width * (if (cur.tool == Tool.PEN) 2.2f else 0.5f)).coerceIn(6f, 36f).dp, spring(dampingRatio = 0.5f, stiffness = 500f), label = "dot")
                         Box(Modifier.size(dot).clip(CircleShape).background(if (cur.tool == Tool.ERASER) Ars.Muted else Color(cur.color).copy(alpha = 1f)).border(1.5.dp, Ars.Text.copy(alpha = 0.45f), CircleShape))
@@ -203,7 +203,7 @@ fun ToolWheel(
             .graphicsLayer { alpha = open.value.coerceIn(0f, 1f); translationY = (1f - open.value) * (if (below) -18f else 18f) },
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Pill { IconButton({ tick(); onUndo() }, enabled = canUndo) { Icon(ArsIcons.Undo, "Deshacer") } }
-            Pill { AnimatedContent(if (widthMode) "Gira para cambiar el grosor" else (cur?.name ?: "") + (if (hasWidth) " · ${wfmt(cur!!.width)}" else ""),
+            Pill { AnimatedContent(if (widthMode) "Gira para cambiar el grosor" else (cur?.name ?: "") + (if (hasWidth) " · ${grosorTxt(cur!!.width, cur.tool)}" else ""),
                 transitionSpec = { (fadeIn(tween(140)) + slideInVertically { it / 2 }) togetherWith (fadeOut(tween(90)) + slideOutVertically { -it / 2 }) }, label = "lbl") { t ->
                 Text(t, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
             Pill { IconButton({ tick(); onRedo() }, enabled = canRedo) { Icon(ArsIcons.Redo, "Rehacer") } }
