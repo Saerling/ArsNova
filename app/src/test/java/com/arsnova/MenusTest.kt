@@ -129,6 +129,9 @@ class MenusTest {
         rule.onAllNodesWithText("Ideas").onFirst().performTouchInput { longClick() }; rule.waitForIdle(); opens { rule.onAllNodesWithText("Renombrar").onFirst().performClick() } }
 
 
+    @Test fun ventanaDeZoomYRegla() { val (r, id) = repo(); rule.setContent { ArsTheme(1) { EditorScreen(r, id) {} } }; rule.waitForIdle()
+        desc("Ventana de zoom"); desc("Regla"); shot("zoom-regla") }
+
     @Test fun editorLightBar() { val (r, id) = repo(); rule.setContent { ArsTheme(1) { EditorScreen(r, id) {} } }; shot("bar-light") }
 
     @Test fun wheel() {
