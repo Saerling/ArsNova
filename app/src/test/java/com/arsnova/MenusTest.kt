@@ -101,8 +101,8 @@ class MenusTest {
         step("Dial › todos los lápices") {
             fun find(v: android.view.View): com.arsnova.ink.InkView? = (v as? com.arsnova.ink.InkView) ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
             val ink = find(rule.activity.window.decorView)!!; desc("Pluma estilográfica"); rule.runOnUiThread { ink.onWheel(640f, 400f) }; rule.waitForIdle()
-            tap("Todos los lápices"); rule.mainClock.advanceTimeBy(600); shot("wheel-all"); rule.onAllNodesWithContentDescription("Crayón").onLast().performClick(); rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
-            rule.onNodeWithContentDescription("Crayón").assertExists(); assertTrue("la pluma debía volverse crayón", rule.onAllNodesWithContentDescription("Pluma estilográfica").fetchSemanticsNodes().isEmpty())
+            tap("Todos los lápices"); rule.mainClock.advanceTimeBy(600); shot("wheel-all"); rule.onAllNodesWithContentDescription("Rotulador").onLast().performClick(); rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+            rule.onNodeWithContentDescription("Rotulador").assertExists(); assertTrue("la pluma debía volverse rotulador", rule.onAllNodesWithContentDescription("Pluma estilográfica").fetchSemanticsNodes().isEmpty())
             rule.runOnUiThread { ink.onWheel(640f, 400f) }; rule.waitForIdle(); tap("Mi barra"); back() }
         step("⋯ › Ajustes del lápiz") { desc("Opciones de la barra"); tap("Ajustes del lápiz"); back() }
         step("⋯ › Líneas y cuadrículas") { desc("Opciones de la barra"); tap("Líneas y cuadrículas"); back() }
