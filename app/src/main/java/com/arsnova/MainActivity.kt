@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         com.arsnova.ui.StylusKeys.handler?.invoke(event) == true || super.dispatchKeyEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val arranque = System.currentTimeMillis()
         super.onCreate(savedInstanceState)
         com.arsnova.fx.Fx.init(this)
         enableEdgeToEdge()
@@ -26,15 +27,19 @@ class MainActivity : ComponentActivity() {
         com.arsnova.ink.Latex.init(this)
         com.arsnova.ui.Look.load(getSharedPreferences("ars", MODE_PRIVATE))
         com.arsnova.ink.Fluidez.on = getSharedPreferences("ars", MODE_PRIVATE).getBoolean("fluidez", false)
-        limpiarUnaVez()
+        limpiarUnaVez(repo, arranque)
         setContent {
             val prefs = remember { getSharedPreferences("ars", MODE_PRIVATE) }
             var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
             ArsTheme(theme) { androidx.compose.foundation.layout.Box {
                 var open by rememberSaveable { mutableStateOf<String?>(null) }
                 var settings by rememberSaveable { mutableStateOf(false) }
-                var portada by rememberSaveable { mutableStateOf(true) } // solo al abrir la app
+                // solo al abrir la app, y no si el sistema tiene las animaciones quitadas
+                var portada by rememberSaveable { mutableStateOf(android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f) }
                 val screen = when { settings -> "s"; open == null -> "l"; else -> "e:$open" }
+                // la portada pone los iconos del sistema en blanco; fuera de la biblioteca vuelven a los del tema
+                if (screen != "l") androidx.compose.runtime.SideEffect {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !com.arsnova.ui.Ars.dark }
                 // cada pantalla crece desde donde se tocó y vuelve a ese punto al salir (con resorte)
                 androidx.compose.animation.AnimatedContent(screen, transitionSpec = {
                     val origen = androidx.compose.ui.graphics.TransformOrigin(com.arsnova.ui.Origen.x, com.arsnova.ui.Origen.y)
@@ -65,12 +70,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Una vez por proceso y en segundo plano: borrar lo que sobró de importar o actualizar. */
-    private fun limpiarUnaVez() {
+    private fun limpiarUnaVez(repo: Repo, arranque: Long) {
         if (limpio) return
         limpio = true
         val app = applicationContext
         Thread {
-            com.arsnova.data.StarNote.limpiarTemporales(app.cacheDir)
+            com.arsnova.data.StarNote.limpiarTemporales(app.cacheDir, arranque)
+            java.io.File(app.cacheDir, "restaurar").takeIf { it.lastModified() < arranque }?.deleteRecursively()
+            runCatching { repo.limpiarHuerfanos() }
             com.arsnova.data.Updater.limpiar(app)
         }.apply { priority = Thread.MIN_PRIORITY }.start()
     }

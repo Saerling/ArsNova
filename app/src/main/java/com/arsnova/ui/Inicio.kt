@@ -77,8 +77,10 @@ fun Inicio(repo: Repo, onSettings: () -> Unit, abrirConPortada: Boolean = false,
             .navigationBarsPadding().padding(bottom = 72.dp).consumeWindowInsets(WindowInsets.navigationBars)) { EntrenarScreen() }
 
         val tinta = if (enPortada) Color.White else Ars.Text
+        // sobre los cuadernos flotan en vidrio, para que no se pierdan encima de una tapa clara
+        val vidrio = if (enPortada) Modifier else Modifier.clip(CircleShape).background(Ars.Glass)
         AccionesArriba(tinta, { Origen.x = 0.9f; Origen.y = 0.08f; aCuadernos(); pedido = PEDIR_NOTA }, { aCuadernos(); pedido = PEDIR_IMPORTAR },
-            { Origen.x = 0.95f; Origen.y = 0.08f; onSettings() }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 8.dp))
+            { Origen.x = 0.95f; Origen.y = 0.08f; onSettings() }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 8.dp).then(vidrio))
         if (!enPortada) Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 8.dp).size(48.dp)
             .bounceClick(scale = 0.88f, role = Role.Button) { buscando = false; tocada = true; tab = 0; scope.launch { pager.animateScrollToPage(0, animationSpec = subida) } }
             .semantics(mergeDescendants = true) { contentDescription = "Portada" }, contentAlignment = Alignment.Center) { MarcaPortada() }

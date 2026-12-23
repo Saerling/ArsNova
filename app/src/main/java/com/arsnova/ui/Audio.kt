@@ -38,13 +38,17 @@ class AudioCtl(private val ctx: Context, private val dir: File, private val nb: 
     }
 
     fun stopRec() {
-        runCatching { rec?.stop() }; rec?.release(); rec = null
-        recItem?.let { it.dur = System.currentTimeMillis() - it.start; nb.recs.add(it) }
+        // detener nada más empezar falla y deja un archivo que no suena (tocarlo cerraba la app): no se guarda
+        val bien = runCatching { rec?.stop() }.isSuccess; rec?.release(); rec = null
+        recItem?.let { it.dur = System.currentTimeMillis() - it.start; if (bien) nb.recs.add(it) else File(dir, it.file).delete() }
         recItem = null; recording = false
     }
 
     fun select(r: Rec, seekMs: Long = 0, autoplay: Boolean = false) {
-        if (current != r) { player?.release(); player = MediaPlayer().apply { setDataSource(File(dir, r.file).path); prepare(); setOnCompletionListener { this@AudioCtl.playing = false } }; current = r }
+        if (current != r) { player?.release(); player = null; current = null; playing = false
+            val p = MediaPlayer()
+            if (runCatching { p.setDataSource(File(dir, r.file).path); p.prepare() }.isFailure) { p.release(); android.widget.Toast.makeText(ctx, "No se pudo abrir esa grabación", android.widget.Toast.LENGTH_SHORT).show(); return }
+            p.setOnCompletionListener { this@AudioCtl.playing = false }; player = p; current = r }
         player?.seekTo(seekMs.coerceIn(0, r.dur).toInt()); pos = seekMs
         if (autoplay) play()
     }

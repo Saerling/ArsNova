@@ -64,13 +64,15 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, inicio: DeInicio? = null, 
     var upd by remember { mutableStateOf<com.arsnova.data.Updater.Rel?>(null) }
     LaunchedEffect(Unit) {
         if (!com.arsnova.data.Updater.yaMirado && ctx0.getSharedPreferences("ars", 0).getBoolean("autoUpdate", true)) {
-            com.arsnova.data.Updater.yaMirado = true
             val r = withContext(Dispatchers.IO) { com.arsnova.data.Updater.latest() }
             if (r != null && r.code > com.arsnova.data.Updater.current(ctx0)) upd = r
+            if (r != null) com.arsnova.data.Updater.yaMirado = true
         }
     }
     upd?.let { UpdateDialog(it) { upd = null } }
     var items by remember { mutableStateOf(repo.list()) }
+    // al volver de una nota, su último guardado puede no haber terminado: se vuelve a leer cuando termine
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { repo.flush() }; items = repo.list() }
     // sincronización al abrir la biblioteca (Ajustes › Sincronización)
     LaunchedEffect(Unit) { val p = ctx0.getSharedPreferences("ars", 0); val c = com.arsnova.data.Sync.conf(p)
         if (c != null && p.getBoolean("davAuto", true)) {

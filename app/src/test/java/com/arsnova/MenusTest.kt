@@ -108,7 +108,9 @@ class MenusTest {
         step("⋯ › Líneas y cuadrículas") { desc("Opciones de la barra"); tap("Líneas y cuadrículas"); back() }
         for (t in listOf("Dibujar con el dedo", "Mejorar escritura a mano", "Minimizar automáticamente")) step("⋯ › $t") { desc("Opciones de la barra"); tap(t); tap(t); back() }
         for ((item, close) in listOf("Añadir página" to null, "Eliminar página" to null, "Plantilla:" to null, "Solo lápiz" to null, "Ajustar a pantalla" to null))
-            step("⋮ › $item") { desc("Menú de la nota"); has("Exportar PDF"); tap(item); if (close != null) { tap(close); gone(close) } }
+            step("⋮ › $item") { desc("Menú de la nota"); has("Exportar PDF"); tap(item); if (close != null) { tap(close); gone(close) }
+                // borrar una página con contenido pregunta antes
+                if (item == "Eliminar página" && rule.onAllNodesWithText("Cancelar").fetchSemanticsNodes().isNotEmpty()) tap("Cancelar") }
         step("⋮ › Configurar doble toque") { desc("Menú de la nota"); tap("Configurar doble toque"); shot("menu-learn"); tap("Cancelar"); gone("Haz doble toque") }
         step("⋮ › Vista LaTeX") { desc("Menú de la nota"); tap("Vista LaTeX"); has("Manuscrito"); for (v in listOf("Código", "PDF", "Dividida", "Manuscrito")) tap(v); shot("menu-latex"); desc("Volver") }
         step("Zoom › menú") { tap(" %"); has("Ajustar al ancho"); tap("Bloquear zoom"); tap(" %"); tap("Bloquear zoom"); tap(" %"); tap("Guardar zoom actual"); tap(" %"); shot("menu-zoom"); tap("Ajustar al ancho") }

@@ -41,4 +41,26 @@ class StarNoteRespaldoTest {
         assertEquals(3000L, StarNote.limpiarTemporales(dir))
         assertEquals(0, restos.count { it.exists() }); assertEquals(true, otro.exists())
     }
+
+    @Test fun restaurarNoPisaLoMasNuevoNiSeQuedaAMedias() {
+        val repo = Repo(RuntimeEnvironment.getApplication())
+        val id = repo.create("Mía", 0, com.arsnova.data.Template.BLANK)
+        val copia = java.io.ByteArrayOutputStream().also { repo.exportZip(it) }.toByteArray()
+        Thread.sleep(5); repo.rename(id, "Cambiada"); repo.flush()
+        val nb = repo.load(id); nb.updated += 1000; repo.put(nb, null)
+        val r = repo.importZip(copia.inputStream())
+        assertEquals(1, r.aparte); assertEquals("Cambiada", repo.load(id).title); assertEquals(2, repo.list().size)
+        runCatching { repo.importZip(copia.copyOf(copia.size / 2).inputStream()) }
+        assertEquals("Cambiada", repo.load(id).title); assertEquals(2, repo.list().size)
+    }
+
+    @Test fun huerfanosViejosSeBorranYLosCuadernosNo() {
+        val repo = Repo(RuntimeEnvironment.getApplication())
+        val id = repo.create("Mía", 0, com.arsnova.data.Template.BLANK)
+        val suyo = java.io.File(repo.dir, "$id-0.webp").apply { writeBytes(ByteArray(5)) }
+        val resto = java.io.File(repo.dir, "00000000-0000-0000-0000-000000000000-0.webp").apply { writeBytes(ByteArray(7)) }
+        assertEquals(0L, repo.limpiarHuerfanos())
+        assertEquals(7L, repo.limpiarHuerfanos(System.currentTimeMillis() + 48 * 3600_000L))
+        assertEquals(true, suyo.exists()); assertEquals(false, resto.exists()); assertEquals(1, repo.list().size)
+    }
 }

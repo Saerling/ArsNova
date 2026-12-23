@@ -76,9 +76,9 @@ object StarNote {
      * el `finally` no llegaba a correr y esas copias, tan grandes como la nota, se quedaban ocupando sitio).
      * Solo toca archivos «starnote*» de la carpeta temporal: los cuadernos no viven ahí.
      */
-    fun limpiarTemporales(dir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir") ?: return)): Long {
+    fun limpiarTemporales(dir: java.io.File, antesDe: Long = Long.MAX_VALUE): Long {
         var liberado = 0L
-        dir.listFiles()?.filter { it.isFile && it.name.startsWith("starnote") && (it.name.endsWith(".zip") || it.name.endsWith(".note") || it.name.endsWith(".pdf")) }
+        dir.listFiles()?.filter { it.isFile && it.name.startsWith("starnote") && (it.name.endsWith(".zip") || it.name.endsWith(".note") || it.name.endsWith(".pdf")) && it.lastModified() < antesDe }
             ?.forEach { val n = it.length(); if (it.delete()) liberado += n }
         return liberado
     }
@@ -185,7 +185,7 @@ object StarNote {
                 if (t.tipo == 19) { // imagen pegada
                     val nombre = t.recurso?.let { runCatching { Json.parseToJsonElement(it).jsonObject["relativePath"]!!.jsonPrimitive.content.trim('/') }.getOrNull() }
                     val bytes = nombre?.let { recursos[it] }; val r = t.caja?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
-                    if (bytes != null && r != null) { val f = "sn-$nid-$nombre"; imagenes[f] = bytes
+                    if (bytes != null && r != null) { val f = "$nbId-sn$nid-$nombre"; imagenes[f] = bytes
                         val l = r["left"]!!.jsonPrimitive.float * k + ox; val tp = r["top"]!!.jsonPrimitive.float * k + oy
                         page.items += Item(nid, 1, l, tp, (r["right"]!!.jsonPrimitive.float * k + ox) - l, r["bottom"]!!.jsonPrimitive.float * k + oy - tp, file = f) }
                     continue }

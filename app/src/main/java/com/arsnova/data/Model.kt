@@ -130,7 +130,7 @@ class Notebook(
     var pattern: Int = 0,
     var folder: String = "",
     /** De qué documento de StarNote salió (huella de su contenido), para no importar dos veces lo mismo. */
-    val origen: String = "",
+    var origen: String = "",
 )
 
 @Serializable

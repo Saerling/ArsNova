@@ -69,7 +69,7 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
     val pliegue = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Ambient { Scaffold(Modifier.nestedScroll(pliegue.nestedScrollConnection), containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         LargeTopAppBar({ Text("Ajustes") }, scrollBehavior = pliegue, colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent, scrolledContainerColor = Ars.Glass),
-            navigationIcon = { Esfera(ArsIcons.Back, "Atrás", Modifier.padding(start = 12.dp), onBack) }) }) { pad ->
+            navigationIcon = { Esfera(ArsIcons.Back, "Atrás", Modifier.padding(start = 12.dp), onClick = onBack) }) }) { pad ->
         // en la tablet los ajustes no se estiran a todo el ancho: columna legible centrada
         LazyColumn(Modifier.padding(pad).fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)) {
             item { Header("Personalización"); Group {
@@ -241,7 +241,8 @@ fun UpdateDialog(r: Updater.Rel, onDismiss: () -> Unit) {
 /** Copia de ArsNova (trae index.json) o copia/nota de StarNote (.note): se distingue por el contenido, no por la extensión. Devuelve qué contar. */
 internal suspend fun restaurarCopia(ctx: android.content.Context, repo: com.arsnova.data.Repo, uri: android.net.Uri): String = runCatching { withContext(Dispatchers.IO) {
     val ars = ctx.contentResolver.openInputStream(uri)!!.use { i -> java.util.zip.ZipInputStream(i).use { z -> generateSequence { z.nextEntry }.any { java.io.File(it.name).name == "index.json" } } }
-    if (ars) { ctx.contentResolver.openInputStream(uri)!!.use { repo.importZip(it) }; "Copia restaurada" }
+    if (ars) { val r = ctx.contentResolver.openInputStream(uri)!!.use { repo.importZip(it) }
+        "Copia restaurada: ${r.cuadernos} cuadernos" + if (r.aparte > 0) " · ${r.aparte} como «(copia)» porque el de la tablet es más nuevo" else "" }
     else { val r = ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, "StarNote", CoverColors[0]) }
         "Importadas ${r.nuevas} notas de StarNote" + if (r.repetidas > 0) " · ${r.repetidas} ya estaban" else "" } } }
     .getOrElse { android.util.Log.e("ArsNova", "restaurar", it)

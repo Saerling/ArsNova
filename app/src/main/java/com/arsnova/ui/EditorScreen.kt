@@ -150,6 +150,11 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         val f = File(File(ctx.cacheDir, "exports").apply { mkdirs() }, nb.title.replace(Regex("[^\\w\\- ]"), "_") + ".tex").apply { writeText(tex) }
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, "com.arsnova.files", f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Exportar LaTeX"))
     }
+    var borrarPagina by remember { mutableStateOf(false) }
+    fun quitarPagina() { nb.pages.removeAt(pageIdx); pageIdx = pageIdx.coerceAtMost(nb.pages.size - 1); view.refresh(); view.pagesChanged(); dirty++ }
+    if (borrarPagina) AlertDialog({ borrarPagina = false }, title = { Text("¿Eliminar la página ${pageIdx + 1}?") }, text = { Text("Se borra lo que tiene y no se puede deshacer.") },
+        confirmButton = { TextButton({ borrarPagina = false; if (nb.pages.size > 1) quitarPagina() }) { Text("Eliminar", color = Brand) } },
+        dismissButton = { TextButton({ borrarPagina = false }) { Text("Cancelar") } })
     var latexView by remember { mutableStateOf(false) }
     var texBusy by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<List<com.arsnova.ink.PageLatex.Grupo>>(emptyList()) }
@@ -250,7 +255,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         repo.onSaveError = { e -> main.post { android.widget.Toast.makeText(ctx, "No se pudo guardar: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show() } }
         onDispose { repo.onSaveError = null } }
     // «Seguir»: se recuerda el último cuaderno y la página en la que ibas
-    LaunchedEffect(id) { prefs.edit().putString("ultimo", id).apply()
+    LaunchedEffect(id) { Repo.abierto = id; prefs.edit().putString("ultimo", id).apply()
         val p = prefs.getInt("pag_$id", 0)
         if (p in 1 until nb.pages.size) { delay(250); view.scrollToPage(p); delay(450) }
         enPagina[0] = true }
@@ -265,8 +270,12 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
             }
         }
         StylusKeys.handler = keyHandler
-        onDispose { if (StylusKeys.handler === keyHandler) StylusKeys.handler = null; audio.release()
- save(true); prefs.edit().putBoolean("stylusOnly", stylusOnly).apply { if (enPagina[0]) putInt("pag_$id", pageIdx) }.apply() } }
+        onDispose { if (StylusKeys.handler === keyHandler) StylusKeys.handler = null
+            val grababa = audio.recording; audio.release()
+            // abrir y cerrar sin tocar nada no reescribe el cuaderno (ni le cambia la fecha, ni lo vuelve a subir)
+            if (dirty > 0 || grababa) save(true)
+            if (Repo.abierto == id) Repo.abierto = null
+            prefs.edit().putBoolean("stylusOnly", stylusOnly).apply { if (enPagina[0]) putInt("pag_$id", pageIdx) }.apply() } }
 
     Scaffold(
         // con la vista LaTeX abierta la barra del editor se oculta: antes se pintaba encima de la cabecera de la vista
@@ -304,7 +313,10 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         DropdownMenuItem({ Text("Añadir página") }, { nb.pages.add(pageIdx + 1, nb.pages[pageIdx].next()); view.pagesChanged(); view.scrollToPage(pageIdx + 1); dirty++; menu = false },
                             leadingIcon = { Icon(ArsIcons.PageAdd, null) })
                         if (nb.pages.size > 1) DropdownMenuItem({ Text("Eliminar página") }, {
-                            nb.pages.removeAt(pageIdx); pageIdx = pageIdx.coerceAtMost(nb.pages.size - 1); view.refresh(); view.pagesChanged(); dirty++; menu = false
+                            menu = false
+                            // no se puede deshacer: si la página tiene algo, se pregunta antes
+                            val p = nb.pages[pageIdx]
+                            if (p.strokes.isEmpty() && p.items.isEmpty() && p.bg == null) quitarPagina() else borrarPagina = true
                         }, leadingIcon = { Icon(ArsIcons.Trash, null) })
                         DropdownMenuItem({ Text("Plantilla: ${nb.pages[pageIdx].template.label()}") }, {
                             val p = nb.pages[pageIdx]; p.template = Template.entries[(p.template.ordinal + 1) % Template.entries.size]

@@ -11,18 +11,24 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class Repo(private val ctx: Context) {
-    companion object { /** Carpeta interna de la papelera. */ const val TRASH = "\u0001papelera" }
+    companion object {
+        /** Carpeta interna de la papelera. */ const val TRASH = "\u0001papelera"
+        // un solo candado y un solo hilo de guardado para todos los Repo: Ajustes y la biblioteca escriben el mismo índice
+        private val candado = Any()
+        private val io = Executors.newSingleThreadExecutor()
+        /** El cuaderno abierto en el editor: la sincronización no lo toca mientras tanto. */
+        @Volatile var abierto: String? = null
+    }
     val dir = File(ctx.filesDir, "nb").apply { mkdirs() }
-    private val io = Executors.newSingleThreadExecutor()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val indexFile = File(dir, "index.json")
 
     /** Aviso (en el hilo de guardado) cuando un guardado falla: sin esto el error se perdía en silencio. */
     @Volatile var onSaveError: ((Throwable) -> Unit)? = null
 
-    @Synchronized fun list(): List<NotebookMeta> =
+    fun list(): List<NotebookMeta> = synchronized(candado) {
         (runCatching { json.decodeFromString<List<NotebookMeta>>(indexFile.readText()) }.getOrNull() ?: rebuildIndex())
-            .sortedByDescending { it.updated }
+            .sortedByDescending { it.updated } }
 
     /**
      * Índice perdido o dañado: se reconstruye leyendo los cuadernos que hay en disco. Antes se tomaba como
@@ -44,26 +50,80 @@ class Repo(private val ctx: Context) {
             z.putNextEntry(java.util.zip.ZipEntry(f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
     }
 
-    /** Restaura una copia: añade sus cuadernos (los que ya existan con el mismo identificador se reemplazan). Devuelve cuántos trae. */
-    @Synchronized fun importZip(inp: java.io.InputStream): Int {
-        var n = 0; var total = 0L; val incoming = ArrayList<NotebookMeta>()
-        java.util.zip.ZipInputStream(inp).use { z ->
-            var e = z.nextEntry
-            while (e != null) {
-                val name = File(e.name).name   // solo el nombre: nada puede escribirse fuera de la carpeta
-                if (name == "index.json") incoming += runCatching { json.decodeFromString<List<NotebookMeta>>(z.readBytes().decodeToString()) }.getOrDefault(emptyList())
-                else if (!e.isDirectory && name.isNotBlank() && !name.startsWith(".") && name != "index.tmp") {
-                    // Tope de 512 MB por archivo y 4 GB por copia: un .zip manipulado no puede llenar el almacenamiento.
-                    val f = File(dir, name); var escritos = 0L
-                    f.outputStream().use { o -> val buf = ByteArray(64 * 1024); while (true) { val r = z.read(buf); if (r < 0) break; escritos += r; total += r
-                        if (escritos > 512L shl 20 || total > 4L shl 30) { o.close(); f.delete(); error("La copia es demasiado grande o está dañada") }
-                        o.write(buf, 0, r) } }
-                    if (name.endsWith(".json")) n++
+    /** Lo que trajo una copia: cuadernos añadidos y cuántos entraron aparte porque los de la tablet eran más nuevos. */
+    class Restaurada(val cuadernos: Int, val aparte: Int)
+
+    /**
+     * Restaura una copia. Primero se descomprime entera en una carpeta aparte: si está cortada o dañada no se toca nada.
+     * Un cuaderno que en la tablet es más nuevo que en la copia no se pisa: el de la copia entra al lado, como «(copia)».
+     */
+    fun importZip(inp: java.io.InputStream): Restaurada {
+        val tmp = File(ctx.cacheDir, "restaurar").apply { deleteRecursively(); mkdirs() }
+        try {
+            var total = 0L
+            java.util.zip.ZipInputStream(inp).use { z ->
+                var e = z.nextEntry
+                while (e != null) {
+                    val name = File(e.name).name   // solo el nombre: nada puede escribirse fuera de la carpeta
+                    if (!e.isDirectory && name.isNotBlank() && !name.startsWith(".") && !name.endsWith(".tmp") && !name.endsWith(".bak")) {
+                        // Tope de 512 MB por archivo y 4 GB por copia: un .zip manipulado no puede llenar el almacenamiento.
+                        val f = File(tmp, name); var escritos = 0L
+                        f.outputStream().use { o -> val buf = ByteArray(64 * 1024); while (true) { val r = z.read(buf); if (r < 0) break; escritos += r; total += r
+                            if (escritos > 512L shl 20 || total > 4L shl 30) error("La copia es demasiado grande o está dañada")
+                            o.write(buf, 0, r) } }
+                    }
+                    e = z.nextEntry
                 }
-                e = z.nextEntry
+            }
+            return synchronized(candado) { pasar(tmp) }
+        } finally { tmp.deleteRecursively() }
+    }
+
+    private fun pasar(tmp: File): Restaurada {
+        val archivos = tmp.listFiles()?.toList().orEmpty()
+        val indice = archivos.firstOrNull { it.name == "index.json" }?.let { f -> runCatching { json.decodeFromString<List<NotebookMeta>>(f.readText()) }.getOrNull() }.orEmpty()
+        val antes = list(); val nuevos = ArrayList<NotebookMeta>(); var n = 0; var aparte = 0
+        val usados = HashSet<String>()
+        for (f in archivos.filter { it.name.endsWith(".json") && it.name != "index.json" }) {
+            val nb = runCatching { read(f) }.getOrNull() ?: continue
+            val id = f.name.removeSuffix(".json"); val local = runCatching { load(id) }.getOrNull()
+            val suyos = archivos.filter { it.name == "$id.json" || it.name == "$id.png" || it.name.startsWith("$id-") }
+            usados += suyos.map { it.name }
+            if (local != null && local.updated > nb.updated) {
+                val otro = UUID.randomUUID().toString()
+                fun nombre(x: String) = if (x.startsWith("$id-")) otro + x.substring(id.length) else x
+                suyos.filter { it.name != f.name }.forEach { it.copyTo(File(dir, if (it.name == "$id.png") "$otro.png" else nombre(it.name)), overwrite = true) }
+                val pages = nb.pages.mapTo(ArrayList()) { p -> Page(p.id, p.template, p.strokes, p.bg?.let(::nombre),
+                    p.items.mapTo(ArrayList()) { i -> Item(i.id, i.kind, i.x, i.y, i.w, i.h, i.text, i.file?.let(::nombre), i.size, i.color, i.align, i.bold) }, p.ocr, p.paper, p.spacing, p.lines, p.tex) }
+                val copia = Notebook(otro, nb.title + " (copia)", nb.cover, nb.template, nb.updated, pages,
+                    nb.recs.mapTo(ArrayList()) { r -> Rec(nombre(r.file), r.start, r.dur) }, nb.pattern, nb.folder)
+                write(copia, null); aparte++
+            } else {
+                // el .json va al final: hasta entonces el cuaderno de la tablet sigue como estaba
+                suyos.sortedBy { if (it.name == f.name) 1 else 0 }.forEach { it.copyTo(File(dir, it.name), overwrite = true) }
+                File(dir, "$id.bak").delete()
+                nuevos += indice.firstOrNull { it.id == id } ?: meta(nb); n++
             }
         }
-        val ids = incoming.map { it.id }.toSet(); saveIndex(list().filter { it.id !in ids } + incoming); return n
+        // lo que no es de ningún cuaderno de la copia (imágenes de versiones anteriores) solo se añade, no se pisa
+        archivos.filter { it.name !in usados && !it.name.endsWith(".json") }.forEach { val d = File(dir, it.name); if (!d.exists()) it.copyTo(d) }
+        val ids = nuevos.map { it.id }.toSet()
+        saveIndex(list().filter { it.id !in ids } + nuevos)
+        return Restaurada(n + aparte, aparte)
+    }
+
+    /** Archivos (fondos, imágenes, audios) de cuadernos que ya no existen: lo que deja una importación cortada a medias. */
+    fun limpiarHuerfanos(ahora: Long = System.currentTimeMillis()): Long = synchronized(candado) {
+        val conocidos = list().mapTo(HashSet()) { it.id }
+        val forma = Regex("^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-.+")
+        var liberado = 0L
+        dir.listFiles()?.filter { it.isFile }?.forEach { f ->
+            val id = forma.matchEntire(f.name)?.groupValues?.get(1) ?: return@forEach
+            if (id in conocidos || ahora - f.lastModified() < 24 * 3600_000L) return@forEach
+            if (listOf("json", "bak", "tmp").any { File(dir, "$id.$it").exists() }) return@forEach
+            val n = f.length(); if (f.delete()) liberado += n
+        }
+        liberado
     }
 
     /** Si el archivo principal está dañado, se abre la copia del guardado anterior. */
@@ -103,7 +163,7 @@ class Repo(private val ctx: Context) {
     }
 
     fun delete(id: String) = io.execute {
-        synchronized(this) {
+        synchronized(candado) {
             File(dir, "$id.json").delete(); File(dir, "$id.bak").delete(); File(dir, "$id.tmp").delete(); thumb(id).delete()
             dir.listFiles { f -> f.name.startsWith("$id-") }?.forEach { it.delete() }
             saveIndex(list().filter { it.id != id })
@@ -121,14 +181,19 @@ class Repo(private val ctx: Context) {
             // la misma nota, sin cambios, ya está en la biblioteca: no se duplica (en la papelera no cuenta)
             val ya = list().firstOrNull { it.origen == r.nb.origen && it.folder != TRASH }
             if (ya != null) { r.pdfs.values.forEach { it.delete() }; repetidas++; if (primero == null) primero = ya.id; return@cadaNota }
+            try {
             r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
             fondosPdf(r)
             // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
             val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
             write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
+            } catch (e: Throwable) { descartar(r.nb.id); r.pdfs.values.forEach { it.delete() }; throw e }
             primero = primero ?: r.nb.id; frases += r.pendientes.size; n++ }
         return Importado(primero!!, frases, n, repetidas)
     }
+
+    /** Quita lo que alcanzó a escribir una importación que falló (solo del cuaderno recién creado). */
+    private fun descartar(id: String) { if (list().none { it.id == id }) dir.listFiles()?.filter { it.name.startsWith("$id-") || it.name.startsWith("$id.") }?.forEach { it.delete() } }
 
     /** Fondo de una página de PDF: WebP ocupa unas cuatro veces menos que el JPEG que se guardaba antes, con la misma nitidez a la vista. */
     private fun guardarFondo(b: Bitmap, f: File) = f.outputStream().use {
@@ -150,11 +215,12 @@ class Repo(private val ctx: Context) {
             } catch (_: Exception) { } finally { tmp.delete() }
         }
         // si un fondo no se pudo hacer, la página queda en blanco en vez de apuntar a un archivo que no existe
-        r.nb.pages.forEach { p -> if (p.bg != null && r.fondos.any { it.bg == p.bg } && !File(dir, p.bg!!).exists()) p.bg = null }
+        r.nb.pages.forEach { p -> if (p.bg != null && r.fondos.any { it.bg == p.bg } && !File(dir, p.bg!!).exists()) { p.bg = null; r.nb.origen = "" } }
     }
 
     fun importPdf(uri: android.net.Uri, title: String, cover: Int): String {
         val id = UUID.randomUUID().toString(); val pages = mutableListOf<Page>()
+        try {
         ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { fd ->
             android.graphics.pdf.PdfRenderer(fd).use { r ->
                 if (r.pageCount == 0) error("El PDF no tiene páginas")
@@ -170,6 +236,7 @@ class Repo(private val ctx: Context) {
         }
         val nb = Notebook(id, title, cover, Template.BLANK, System.currentTimeMillis(), pages)
         write(nb, com.arsnova.ink.Ink.render(pages[0], 0.25f))
+        } catch (e: Throwable) { descartar(id); throw e }
         return id
     }
 
@@ -181,7 +248,7 @@ class Repo(private val ctx: Context) {
      * principal; el guardado anterior queda como .bak. Si el proceso muere a mitad, queda el principal o el respaldo, nunca un archivo a medias.
      */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-    @Synchronized private fun write(nb: Notebook, thumb: Bitmap?) {
+    private fun write(nb: Notebook, thumb: Bitmap?): Unit = synchronized(candado) {
         val id = nb.id; val tmp = File(dir, "$id.tmp")
         java.io.FileOutputStream(tmp).use { fo -> val bo = fo.buffered(1 shl 16); json.encodeToStream(nb, bo); bo.flush(); fo.fd.sync() }
         if (tmp.length() < 2L) { tmp.delete(); error("No se pudo escribir el cuaderno") }

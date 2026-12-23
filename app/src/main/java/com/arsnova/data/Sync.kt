@@ -69,7 +69,8 @@ class Sync(private val ctx: Context, private val repo: Repo, private val conf: C
         else -> "El servidor respondió ${r.code}" })
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }
-    private fun localFile(id: String) = File(repo.dir, "$id.json")
+    /** El cuaderno en disco; si un guardado quedó a medias, su respaldo (no es lo mismo que haberlo borrado). */
+    private fun localFile(id: String) = File(repo.dir, "$id.json").let { f -> if (f.exists()) f else File(repo.dir, "$id.bak").takeIf { it.exists() } ?: f }
 
     /** Nombres de los archivos adjuntos de un cuaderno (fondos, imágenes, audios), que viven junto a él en la tablet. */
     private fun assets(nb: Notebook) = (nb.pages.mapNotNull { it.bg } + nb.pages.flatMap { p -> p.items.mapNotNull { it.file } } + nb.recs.map { it.file })
@@ -95,13 +96,14 @@ class Sync(private val ctx: Context, private val repo: Repo, private val conf: C
             File(baseDir, "$id.json").writeBytes(bytes); state[id] = St(rev, rev); saveState()
         }
         fun store(nb: Notebook, rev: String) {
-            pullAssets(nb); repo.put(nb, thumbOf(nb))
+            pullAssets(nb); if (nb.id == Repo.abierto) return; repo.put(nb, thumbOf(nb))
             val bytes = localFile(nb.id).readBytes(); File(baseDir, "${nb.id}.json").writeBytes(bytes)
             state[nb.id] = St(rev, sha(bytes)); saveState()
         }
 
         val ids = (repo.list().map { it.id } + man.nb.keys + state.keys).toSet()
         for (id in ids) {
+            if (id == Repo.abierto) continue // lo tienes abierto: se sincroniza la próxima vez
             val lf = localFile(id); val have = lf.exists(); val st = state[id]; val rm = man.nb[id]
             val changedHere = have && (st == null || st.hash != sha(lf.readBytes()))
             val changedThere = rm != null && (st == null || st.rev != rm.rev)
@@ -122,7 +124,7 @@ class Sync(private val ctx: Context, private val repo: Repo, private val conf: C
                     val remote = json.decodeFromString<Notebook>(b.decodeToString())
                     val base = runCatching { json.decodeFromString<Notebook>(File(baseDir, "$id.json").readText()) }.getOrNull()
                     val m = Merge.notebook(base, repo.load(id), remote)
-                    pullAssets(remote); repo.put(m, thumbOf(m)); upload(id); merged++
+                    pullAssets(remote); if (id == Repo.abierto) continue; repo.put(m, thumbOf(m)); upload(id); merged++
                 }
             }
         }
