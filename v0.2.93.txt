@@ -1,0 +1,26 @@
+version v0.2.93
+apk_bytes 51609485
+instalado_recien_kb 56764
+arranque_ms  1853 2091 1682 1650 1678 1324 1396 1513 1274
+arranque_mediana_ms 1650
+memoria_pss_kb 51665
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     4112                          38640
+         Native Heap:    16712                          20048
+                Code:     9352                          98084
+               Stack:      720                            728
+            Graphics:        0                              0
+       Private Other:    10280
+              System:     6042
+             Unknown:                                   15336
+ 
+           TOTAL PSS:    47218            TOTAL RSS:   172836      TOTAL SWAP (KB):        0
+cpu_en_reposo_ticks_20s 0
+cuadros_en_reposo_20s 0
+memoria_con_nota_abierta_pss_kb 
+memoria_en_segundo_plano_pss_kb 
+datos_kb 
+cache_kb 
+instalado_kb 
