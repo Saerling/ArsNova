@@ -24,10 +24,6 @@ adb shell mkdir -p /data/data/$P/files/nb; adb shell rm -f /data/data/$P/files/n
 adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null
 adb shell chown -R $U:$U /data/data/$P/files; adb shell restorecon -R /data/data/$P/files
 adb shell am start -W -n $A >/dev/null; sleep 10; adb shell am force-stop $P
-# DIAGNÓSTICO
-{ echo "== archivos"; adb shell ls -l /data/data/$P/files/nb; echo "== indice"; adb shell head -c 700 /data/data/$P/files/nb/index.json; echo; echo "== log"; adb logcat -d | grep -E "com.arsnova|AndroidRuntime|erializ|ArsNova" | tail -60; } >> $R 2>&1
-adb exec-out screencap -p > medidas/diag-$TAG.png
-continue
 T=""
 for i in 1 2 3 4 5 6 7 8 9; do
   adb shell am force-stop $P; sleep 3
@@ -44,6 +40,7 @@ sleep 2
 adb shell am force-stop $P; sleep 2
 adb shell am start -W -n $A >/dev/null; sleep 1; adb exec-out screencap -p > medidas/$TAG-1-apertura.png
 sleep 14; adb exec-out screencap -p > medidas/$TAG-2-inicio.png
+{ echo "== diag"; adb shell ls -lZ /data/data/$P/files/nb; echo "== indice"; adb shell head -c 300 /data/data/$P/files/nb/index.json; echo; adb logcat -d | grep -E "AndroidRuntime|erializ|ArsNova|avc:.*arsnova| u2\.|com\.arsnova *:" | tail -25; } >> $R 2>&1
 PID=$(adb shell pidof $P | tr -d '\r')
 say "memoria_pss_kb $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1 | tr -s ' ' | sed 's/^ *//' | grep -oE '[0-9]+' | head -1)"
 adb shell dumpsys meminfo $P | sed -n '/App Summary/,/TOTAL/p' | tee -a $R
@@ -75,3 +72,12 @@ adb shell input keyevent 3; sleep 6
 say "memoria_en_segundo_plano_pss_kb $(pss)"
 adb logcat -d -b crash | grep -m20 -E "FATAL|$P" | tee -a $R
 done
+# ¿al actualizar encima (lo que pasa en la tablet) siguen los cuadernos?
+set -- $(cat tools/medir/version); R=medidas/actualizar.txt; : > $R
+adb uninstall $P >/dev/null 2>&1; adb install -r -g app-$1.apk; adb shell am start -W -n $A >/dev/null; sleep 8; adb shell am force-stop $P
+U=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); adb shell mkdir -p /data/data/$P/files/nb; adb shell rm -f /data/data/$P/files/nb/index.json
+adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null; adb shell chown -R $U:$U /data/data/$P/files; adb shell restorecon -R /data/data/$P/files
+adb shell am start -W -n $A >/dev/null; sleep 10; adb shell am force-stop $P
+adb install -r -g app-$2.apk; adb shell am start -W -n $A >/dev/null; sleep 14
+adb exec-out screencap -p > medidas/actualizar.png
+say "cuadernos_en_indice_tras_actualizar $(adb shell cat /data/data/$P/files/nb/index.json | grep -o '"id"' | wc -l)"
