@@ -53,6 +53,26 @@ class InkRenderTest {
         File(out, "pens.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Hoja comparativa: cada herramienta escribe lo mismo con el motor real (se publica en la rama "capturas"). */
+    @Test fun trazos() {
+        // bucles de escritura (aprieta al bajar), una recta que va de suave a fuerte y un latigazo rápido
+        fun bucles(y: Float) = gen(150) { t -> val a = t * 6 * PI.toFloat(); Triple(30f + t * 170 - 9 * sin(a), y + 13 * cos(a), 0.25f + 0.5f * max(0f, sin(a))) }
+        fun rampa(y: Float) = gen(60) { t -> Triple(235f + t * 110, y, 0.05f + 0.95f * t) }
+        fun latigo(y: Float) = gen(12) { t -> Triple(370f + t * 90, y + 12 - 24 * t * t, 0.55f) }
+        val filas = listOf(Triple("Bolígrafo", 0, 3.5f), Triple("Pluma", 1, 4f), Triple("Pluma suave", 14, 4f), Triple("Lápiz", 2, 5f),
+            Triple("Pincel", 3, 9f), Triple("Monolínea", 4, 3.5f), Triple("Caligrafía", 7, 7f), Triple("Crayón", 12, 8f), Triple("Resaltador", 6, 24f))
+        val sc = 3f; val alto = 46f
+        val b = Bitmap.createBitmap((480 * sc).toInt(), ((alto * filas.size + 8) * sc).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.WHITE); c.scale(sc, sc); Ink.darkPaper = false
+        val rotulo = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8A8A8A.toInt(); textSize = 8f }
+        filas.forEachIndexed { i, (nombre, st, w) ->
+            val y = 30f + alto * i; val color = if (st == 6) 0x66F2B705 else 0xFF1D1B18.toInt()
+            c.drawText(nombre, 8f, y - 19f, rotulo)
+            listOf(bucles(y), rampa(y), latigo(y)).forEachIndexed { k, pts -> Ink.drawStroke(c, Stroke((i * 10 + k).toLong(), color, w, st == 6, pts, style = st)) }
+        }
+        File("build/shots").apply { mkdirs() }.let { File(it, "trazos.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 100, o) } }
+    }
+
     @Test fun icons() {
         val names = com.arsnova.ui.ArsIcons.defs.keys.toList(); val cell = 96; val cols = 9
         val b = Bitmap.createBitmap(cols * cell, ((names.size + cols - 1) / cols) * cell, Bitmap.Config.ARGB_8888)

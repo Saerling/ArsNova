@@ -42,7 +42,7 @@ import kotlinx.serialization.json.Json
 
 /** Estilos de tinta: 0 bolígrafo, 1 pluma, 2 lápiz, 3 pincel, 4 monolínea, 5 rotulador, 6 resaltador. */
 /** Los índices 8 (Neón) y 10 (Puntillismo) ya no se ofrecen: solo se conservan para dibujar notas antiguas. */
-val StyleNames = listOf("Bolígrafo", "Pluma estilográfica", "Lápiz", "Pincel", "Monolínea", "Rotulador", "Resaltador", "Caligrafía", "Neón", "Acuarela", "Puntillismo", "Cinta", "Crayón", "Línea discontinua")
+val StyleNames = listOf("Bolígrafo", "Pluma estilográfica", "Lápiz", "Pincel", "Monolínea", "Rotulador", "Resaltador", "Caligrafía", "Neón", "Acuarela", "Puntillismo", "Cinta", "Crayón", "Línea discontinua", "Pluma suave")
 
 @Serializable
 data class Slot(val tool: Tool, val style: Int, val color: Int, val width: Float, val stab: Float = 0.2f, val mode: Int = 0, val sens: Float = 0.5f) {
@@ -55,7 +55,7 @@ object Slots {
     val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 3.5f), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f),
         Slot(Tool.HIGHLIGHTER, 6, 0xFFF2B705.toInt(), 28f, 0.5f), Slot(Tool.ERASER, 0, 0, 16f), Slot(Tool.LASSO, 0, 0, 0f), Slot(Tool.TAPE, 0, 0xFF7FB3D5.toInt(), 44f), Slot(Tool.LASER, 0, 0xFFFF3B30.toInt(), 8f))
     /** Orden de estilos de lápiz. */
-    val penOrder = listOf(0, 1, 2, 12, 5, 3, 7, 4, 13, 9)
+    val penOrder = listOf(0, 1, 14, 2, 12, 5, 3, 7, 4, 13, 9)
     fun fresh(t: Tool, style: Int = 0) = when (t) { Tool.HIGHLIGHTER -> defaults[3]; Tool.ERASER -> defaults[4]; Tool.LASSO -> defaults[5]; Tool.TAPE -> defaults[6]; Tool.LASER -> defaults[7]
         else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), if (style == 3) 9f else 4f) }
     fun load(p: SharedPreferences): List<Slot> = runCatching { json.decodeFromString<List<Slot>>(p.getString("slots2", null)!!) }.getOrNull()?.takeIf { it.isNotEmpty() }
@@ -89,6 +89,7 @@ private object PenArt {
         "ballpoint" to listOf("M11 36 C11 30 16.5 16 18 12 L22 12 C23.5 16 29 30 29 36 Z" to "grip", "M18 12 L22 12 L20.7 5.2 L19.3 5.2 Z" to "metal", "M19.3 5.2 L20.7 5.2 L20.3 3.6 L19.7 3.6 Z" to "ink"),
         "fountain" to listOf("M11 36 C12 31 14 28 15 26 L25 26 C26 28 28 31 29 36 Z" to "grip", "M15 26 C15 18 18.6 9.5 20 3.8 C21.4 9.5 25 18 25 26 Z" to "metal", "M19.6 6 L20.4 6 L20.4 18 L19.6 18 Z" to "dark", "M18.8 19.6 A1.2 1.2 0 1 0 21.2 19.6 A1.2 1.2 0 1 0 18.8 19.6 Z" to "dark", "M19.4 3.4 L20.6 3.4 L20.3 5.2 L19.7 5.2 Z" to "ink"),
         "pencil" to listOf("M11 36 L18.2 12.5 L21.8 12.5 L29 36 Q26.6 34.4 24.5 36 Q22.2 34.4 20 36 Q17.8 34.4 15.5 36 Q13.4 34.4 11 36 Z" to "wood", "M18.2 12.5 L20 5 L21.8 12.5 Z" to "ink"),
+        "soft" to listOf("M12 36 L14 21 L26 21 L28 36 Z" to "grip", "M14 21 Q15 8 20 7 Q25 8 26 21 Z" to "ink"),
         "brush" to listOf("M13 25 L27 25 L28.5 36 L11.5 36 Z" to "metal", "M14 25.5 C13 18 18 8.5 20 3 C22 8.5 27 18 26 25.5 Z" to "ink"),
         "marker" to listOf("M11 36 L14 22 L26 22 L29 36 Z" to "grip", "M15 22 L15.8 12.5 L24.2 9 L25 22 Z" to "ink"),
         "highlighter" to listOf("M11 36 L13 24 L27 24 L29 36 Z" to "grip", "M13.6 24 L13.6 15.5 L26.4 10 L26.4 24 Z" to "inka"),
@@ -107,7 +108,7 @@ private object PenArt {
         "wood" to g(0xFFD2A878, 0xFFF2D9B8, 0xFFC69A6B), "pink" to g(0xFFE8938F, 0xFFF9C2BE, 0xFFDE837F))
     fun key(s: Slot) = when (s.tool) { Tool.ERASER -> "eraser"; Tool.LASSO -> "lasso"; Tool.HIGHLIGHTER -> "highlighter"
         Tool.TAPE -> "tape"; Tool.LASER -> "laser"
-        else -> when (s.style) { 1 -> "fountain"; 2 -> "pencil"; 3 -> "brush"; 4 -> "monoline"; 5 -> "marker"; 7 -> "calligraphy"; 8 -> "neon"; 9 -> "watercolor"; 10 -> "dots"; 12 -> "crayon"; 13 -> "dash"; else -> "ballpoint" } }
+        else -> when (s.style) { 1 -> "fountain"; 2 -> "pencil"; 3 -> "brush"; 4 -> "monoline"; 5 -> "marker"; 7 -> "calligraphy"; 8 -> "neon"; 9 -> "watercolor"; 10 -> "dots"; 12 -> "crayon"; 13 -> "dash"; 14 -> "soft"; else -> "ballpoint" } }
 }
 
 private fun DrawScope.toolArt(s: Slot, dark: Boolean) {

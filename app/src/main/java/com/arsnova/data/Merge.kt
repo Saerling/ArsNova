@@ -61,7 +61,7 @@ object Merge {
         return out
     }
 
-    fun sameStroke(a: Stroke, b: Stroke) = a.id == b.id && a.color == b.color && a.width == b.width && a.hid == b.hid && a.fill == b.fill && a.pts.contentEquals(b.pts)
+    fun sameStroke(a: Stroke, b: Stroke) = a.id == b.id && a.color == b.color && a.width == b.width && a.hid == b.hid && a.fill == b.fill && a.grupo == b.grupo && a.pts.contentEquals(b.pts)
     fun sameItem(a: Item, b: Item) = a.id == b.id && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h && a.text == b.text && a.size == b.size && a.color == b.color && a.align == b.align && a.bold == b.bold && a.file == b.file
     fun samePage(a: Page, b: Page) = a.id == b.id && a.template == b.template && a.bg == b.bg && a.paper == b.paper && a.spacing == b.spacing && a.tex == b.tex &&
         a.strokes.size == b.strokes.size && a.items.size == b.items.size && a.strokes.indices.all { sameStroke(a.strokes[it], b.strokes[it]) } && a.items.indices.all { sameItem(a.items[it], b.items[it]) }

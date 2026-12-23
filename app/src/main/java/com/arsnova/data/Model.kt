@@ -46,9 +46,11 @@ class Stroke(
     var fill: Int = 0,
     /** Inclinación media del lápiz en el trazo, 0 (vertical) a 1 (tumbado): el lápiz de grafito sombrea más ancho y más claro. */
     val tilt: Float = 0f,
+    /** Trazos con el mismo número (distinto de 0) se seleccionan y mueven juntos. Opcional: las notas antiguas abren igual. */
+    var grupo: Long = 0,
 ) {
     /** Copia con otros puntos (duplicar, partir con el borrador) sin perder estilo, relleno ni inclinación. */
-    fun copy(id: Long, pts: FloatArray) = Stroke(id, color, width, hl, pts, t, style, hid, fill, tilt)
+    fun copy(id: Long, pts: FloatArray) = Stroke(id, color, width, hl, pts, t, style, hid, fill, tilt, grupo)
 
     @Transient var path: Path? = null
     @Transient var fillPath: Path? = null

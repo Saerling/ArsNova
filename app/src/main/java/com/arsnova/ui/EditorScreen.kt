@@ -54,6 +54,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var hasSel by remember { mutableStateOf(false) }
+    var agrupada by remember { mutableStateOf(false) }
     var dirty by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val view = remember { InkView(ctx) }
@@ -197,7 +198,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
 
     val syncN = sync
     SideEffect {
-        view.onState = { u, r, s -> canUndo = u; canRedo = r; hasSel = s }
+        view.onState = { u, r, s -> canUndo = u; canRedo = r; hasSel = s; agrupada = view.selectionGrouped() }
         view.onChange = { dirty++ }
         view.onPage = { pageIdx = it }
         view.onNeedPage = { nb.pages.add(nb.pages.last().next()); view.pagesChanged(); dirty++ }
@@ -418,6 +419,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         TextButton(view::duplicateSelection) { Icon(ArsIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Duplicar") }
                         TextButton({ view.copySelection(); hayCopia = true; android.widget.Toast.makeText(ctx, "Copiado: ve a la hoja que quieras y toca Pegar con el lazo", android.widget.Toast.LENGTH_SHORT).show() }) { Text("Copiar") }
                         TextButton({ view.cutSelection(); hayCopia = true }) { Text("Cortar") }
+                        TextButton({ view.toggleGroup(); agrupada = view.selectionGrouped() }) { Text(if (agrupada) "Desagrupar" else "Agrupar") }
+                        TextButton({ view.reorderSelection(true) }) { Text("Al frente") }
+                        TextButton({ view.reorderSelection(false) }) { Text("Atrás") }
                         TextButton({ if (!view.beautifySelection(com.arsnova.ink.Embellecer.cargar(prefs))) android.widget.Toast.makeText(ctx, "Selecciona escritura a mano para embellecerla", android.widget.Toast.LENGTH_SHORT).show() }) {
                             Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Embellecer") }
                         TextButton({ converting = true; scope.launch {

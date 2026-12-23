@@ -133,6 +133,8 @@ class InkView(context: Context) : View(context) {
         class Rotate(val s: List<Stroke>, val its: List<Item>, val cx: Float, val cy: Float, val deg: Float) : Op()
         class Replace(val removed: List<Pair<Int, Stroke>>, val added: List<Stroke>) : Op()
         class Recolor(val s: List<Stroke>, val old: IntArray, val new: IntArray) : Op()
+        class Group(val s: List<Stroke>, val old: LongArray, val new: LongArray) : Op()
+        class Order(val before: List<Stroke>, val after: List<Stroke>, val itsBefore: List<Item>, val itsAfter: List<Item>) : Op()
     }
     private val undoStack = ArrayDeque<Op>(); private val redoStack = ArrayDeque<Op>()
     private fun undos() = undoStack
@@ -225,6 +227,7 @@ class InkView(context: Context) : View(context) {
         val p = page ?: return; if (!hasSelection()) return
         val ns = sel.mapIndexed { i, s -> s.copy(System.nanoTime() + i, s.pts.copyOf()).also { it.offset(36f, 36f) } }
         val ni = selIt.mapIndexed { i, t -> Item(System.nanoTime() + 1000 + i, t.kind, t.x + 36f, t.y + 36f, t.w, t.h, t.text, t.file, t.size, t.color, t.align, t.bold) }
+        regroup(ns)
         val op = Op.Paste(ns, ni); apply(op); push(op)
         sel.clear(); selIt.clear(); sel += ns; selIt += ni; selBounds.offset(36f, 36f)
         cacheDirty = true; invalidate(); notifyState(); onChange()
@@ -262,11 +265,38 @@ class InkView(context: Context) : View(context) {
             clonar(t, System.nanoTime() + 1000 + i, file).also { it.offset(dx, dy) }
         }
         if (ns.isEmpty() && ni.isEmpty()) return
+        regroup(ns)
         val op = Op.Paste(ns, ni); apply(op); push(op)
         sel += ns; selIt += ni; selBounds.setEmpty(); ns.forEach { selBounds.union(it.bounds) }; ni.forEach { selBounds.union(it.bounds()) }
         cacheDirty = true; invalidate(); notifyState(); onChange()
     }
     fun hasSelection() = sel.isNotEmpty() || selIt.isNotEmpty()
+    private fun regroup(copias: List<Stroke>) {
+        var n = System.nanoTime(); val nuevo = HashMap<Long, Long>()
+        copias.forEach { if (it.grupo != 0L) it.grupo = nuevo.getOrPut(it.grupo) { n++ } }
+    }
+    fun selectionGrouped() = sel.size > 1 && sel[0].grupo != 0L && sel.all { it.grupo == sel[0].grupo }
+    /** Agrupa la tinta seleccionada, o la suelta si ya era un solo grupo (se puede deshacer). */
+    fun toggleGroup() {
+        if (page == null || sel.size < 2) return
+        val g = if (selectionGrouped()) 0L else System.nanoTime()
+        val op = Op.Group(ArrayList(sel), LongArray(sel.size) { sel[it].grupo }, LongArray(sel.size) { g }); apply(op); push(op); onChange()
+    }
+    /** Pone lo seleccionado encima de todo (o debajo), sin cambiar el orden entre lo que se mueve. */
+    fun reorderSelection(front: Boolean) {
+        val p = page ?: return; if (!hasSelection()) return
+        val s = sel.toHashSet(); val i = selIt.toHashSet()
+        fun <T> mover(l: List<T>, m: Set<T>): List<T> { val (a, b) = l.partition { it in m }; return if (front) b + a else a + b }
+        val op = Op.Order(ArrayList(p.strokes), mover(p.strokes, s), ArrayList(p.items), mover(p.items, i))
+        apply(op); push(op); cacheDirty = true; invalidate(); onChange()
+    }
+    /** Si se tocó un trazo de un grupo, entra el grupo entero. */
+    private fun expandGroups(p: Page) {
+        val g = sel.mapNotNullTo(HashSet()) { s -> s.grupo.takeIf { it != 0L } }
+        if (g.isEmpty()) return
+        val ya = sel.toHashSet()
+        p.strokes.forEach { if (it.grupo in g && it !in ya) { sel += it; selBounds.union(it.bounds) } }
+    }
 
     fun deleteSelection() {
         val p = page ?: return; if (!hasSelection()) return
@@ -401,6 +431,8 @@ class InkView(context: Context) : View(context) {
             is Op.Paste -> { p.strokes.addAll(op.s); p.items.addAll(op.its) }
             is Op.Rotate -> { op.s.forEach { it.rotate(op.cx, op.cy, op.deg) }; op.its.forEach { it.rotate(op.cx, op.cy, op.deg) } }
             is Op.Recolor -> op.s.forEachIndexed { i, s -> s.color = op.new[i] }
+            is Op.Group -> op.s.forEachIndexed { i, s -> s.grupo = op.new[i] }
+            is Op.Order -> { p.strokes.clear(); p.strokes.addAll(op.after); p.items.clear(); p.items.addAll(op.itsAfter) }
         }
     }
     private fun revert(op: Op) {
@@ -417,6 +449,8 @@ class InkView(context: Context) : View(context) {
             is Op.Paste -> { p.strokes.removeAll(op.s.toSet()); p.items.removeAll(op.its.toSet()) }
             is Op.Rotate -> { op.s.forEach { it.rotate(op.cx, op.cy, -op.deg) }; op.its.forEach { it.rotate(op.cx, op.cy, -op.deg) } }
             is Op.Recolor -> op.s.forEachIndexed { i, s -> s.color = op.old[i] }
+            is Op.Group -> op.s.forEachIndexed { i, s -> s.grupo = op.old[i] }
+            is Op.Order -> { p.strokes.clear(); p.strokes.addAll(op.before); p.items.clear(); p.items.addAll(op.itsBefore) }
         }
     }
     private fun push(op: Op) { if (op.pg == null) op.pg = page; val u = undos(); u.addLast(op); if (u.size > 300) u.removeFirst(); redos().clear(); notifyState() }
@@ -911,6 +945,7 @@ class InkView(context: Context) : View(context) {
                     }
                     if (lassoMask and 8 != 0) for (it in p.items) { val b = it.bounds(); if (rg.contains(b.centerX().toInt(), b.centerY().toInt())) { selIt += it; selBounds.union(b) } }
                 }
+                expandGroups(p)
                 lasso.reset(); cacheDirty = true; notifyState()
             }
             Mode.TAP -> if (tool == Tool.TEXT && !tapMode) {
@@ -1048,7 +1083,7 @@ class InkView(context: Context) : View(context) {
         mode = Mode.NONE; postInvalidateOnAnimation()
     }
 
-    companion object { private val clipS = ArrayList<Stroke>(); private val clipI = ArrayList<Item>(); private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4); const val DESK = 0xFFE9E5DC.toInt()
+    companion object { private val clipS = ArrayList<Stroke>(); private val clipI = ArrayList<Item>(); private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4, 14); const val DESK = 0xFFE9E5DC.toInt()
         /** MotionEvent.FLAG_CANCELED (API 33). */
         private const val FLAG_CANCELED = 0x20 }
 }

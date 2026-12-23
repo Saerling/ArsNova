@@ -32,3 +32,5 @@ Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (a
 - El lápiz de grafito se pinta en pasadas translúcidas (`Nib.capasGrafito`): la primera cubre todo el trazo y las demás solo los tramos donde se apretó más. Así oscurece con la presión, sin modos de mezcla (sirve al exportar a PDF).
 - El grano tiene "diente de papel": algunos puntos casi no toman grafito.
 - Con el lazo: Copiar y Cortar guardan la selección; Pegar la pone en el centro de lo que se ve, también en otra hoja u otro cuaderno (las imágenes se copian con el nombre del cuaderno destino).
+- Pluma suave (estilo 14): cuerpo lleno y puntas redondas, sin afinado marcado.
+- Lazo: Agrupar/Desagrupar (campo opcional `grupo` del trazo), Al frente y Atrás.

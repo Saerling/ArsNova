@@ -123,4 +123,20 @@ class InkToolsTest {
         assertEquals(antes.left + 50f, despues.left, 0.01f)
         val base = android.graphics.RectF(); capas[0].computeBounds(base, true); assertTrue("la base también, una sola vez", kotlin.math.abs(base.left - s.pts[0]) < 12f)
     }
+
+    @Test fun agruparYTraerAlFrente() { val (v, pg) = view(); pen(v)
+        drag(v, 400f, 200f, 620f, 200f); drag(v, 400f, 400f, 620f, 400f); drag(v, 400f, 600f, 620f, 600f)
+        val (a, b, c) = Triple(pg.strokes[0], pg.strokes[1], pg.strokes[2])
+        v.tool = Tool.LASSO
+        // lazo alrededor de los dos primeros
+        clock += 50; val t0 = clock; ev(v, MotionEvent.ACTION_DOWN, 350f, 150f, t0)
+        for ((x, y) in listOf(700f to 150f, 700f to 460f, 350f to 460f, 350f to 160f)) ev(v, MotionEvent.ACTION_MOVE, x, y, t0)
+        ev(v, MotionEvent.ACTION_UP, 350f, 160f, t0)
+        assertEquals(2, v.selectedStrokes().size)
+        v.toggleGroup(); assertTrue(v.selectionGrouped()); assertTrue(a.grupo != 0L && a.grupo == b.grupo && c.grupo == 0L)
+        v.reorderSelection(true); assertEquals(listOf(c, a, b), pg.strokes.toList()); v.undo(); assertEquals(listOf(a, b, c), pg.strokes.toList())
+        v.tool = Tool.PEN; v.tool = Tool.LASSO; drag(v, 500f, 200f, 500f, 200f, 1); assertEquals("tocar uno selecciona el grupo", 2, v.selectedStrokes().size)
+        v.duplicateSelection(); assertEquals(5, pg.strokes.size)
+        assertTrue("la copia es otro grupo", pg.strokes[3].grupo == pg.strokes[4].grupo && pg.strokes[3].grupo != a.grupo)
+    }
 }
