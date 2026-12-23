@@ -54,10 +54,10 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var hasSel by remember { mutableStateOf(false) }
-    var hayCopia by remember { mutableStateOf(view.canPaste()) }
     var dirty by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val view = remember { InkView(ctx) }
+    var hayCopia by remember { mutableStateOf(view.canPaste()) }
     // Tinta de baja latencia (Ajustes): la capa de Jetpack Ink va encima del lienzo y solo pinta el trazo en curso
     val wetView = remember { if (prefs.getBoolean("lowLatency", false)) runCatching { androidx.ink.authoring.InProgressStrokesView(ctx) }.getOrNull() else null }
     DisposableEffect(wetView) { view.wet = wetView; onDispose { view.wet = null } }
