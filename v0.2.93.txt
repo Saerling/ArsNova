@@ -1,26 +1,62 @@
 version v0.2.93
 apk_bytes 51609485
 instalado_recien_kb 56764
-arranque_ms  2084 2083 2257 2393 2022 1735 1982 2070 1580
-arranque_mediana_ms 2070
-memoria_pss_kb 49385
+arranque_ms  2831 2256 1968 2682 3413 2685 2362 1936 2218
+arranque_mediana_ms 2362
+== diag
+total 6652
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1123081 2026-12-23 20:27 00000000-0000-0000-0000-000000000000.json
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1126763 2026-12-23 20:27 00000000-0000-0000-0000-000000000001.json
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1126757 2026-12-23 20:27 00000000-0000-0000-0000-000000000002.json
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1126763 2026-12-23 20:27 00000000-0000-0000-0000-000000000003.json
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1126758 2026-12-23 20:27 00000000-0000-0000-0000-000000000004.json
+-rw-rw-rw- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768  1126763 2026-12-23 20:27 00000000-0000-0000-0000-000000000005.json
+-rw------- 1 u0_a192 u0_a192 u:object_r:app_data_file:s0:c192,c256,c512,c768      952 2026-12-23 20:27 index.json
+== indice
+[{"id":"00000000-0000-0000-0000-000000000003","title":"Orgánica","cover":-2537441,"updated":1766010800000,"pages":8,"text":"                       "},{"id":"00000000-0000-0000-0000-000000000004","title":"Apuntes","cover":-12895429,"updated":1766007200000,"pages":8,"text":"                       ","
+12-23 20:29:04.813   522  2173 I ImeTracker: com.arsnova:bfa25ee4: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:07.855   522  2562 I ImeTracker: com.arsnova:aa910145: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-23 20:29:07.855   522  2562 I ImeTracker: com.arsnova:aa910145: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:09.877   522  2253 I ImeTracker: com.arsnova:686cb50a: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-23 20:29:09.877   522  2253 I ImeTracker: com.arsnova:686cb50a: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:13.021  6236  6236 I com.arsnova: Using CollectorTypeCC GC.
+12-23 20:29:13.021  6236  6236 W com.arsnova: Unexpected CPU variant for x86: x86_64.
+12-23 20:29:13.021  6236  6236 W com.arsnova: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-23 20:29:13.318  6236  6236 E com.arsnova: Not starting debugger since process cannot load the jdwp agent.
+12-23 20:29:13.497  6236  6236 V GraphicsEnvironment: ANGLE GameManagerService for com.arsnova: false
+12-23 20:29:15.416   522   910 I ImeTracker: com.arsnova:969ad2bf: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-23 20:29:15.416   522   910 I ImeTracker: com.arsnova:969ad2bf: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:18.403   522   910 I ImeTracker: com.arsnova:e231ef17: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-23 20:29:18.403   522   910 I ImeTracker: com.arsnova:e231ef17: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:20.570   522  2317 I ImeTracker: com.arsnova:86f5076: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_REMOVE_CLIENT
+12-23 20:29:20.571   522  2317 I ImeTracker: com.arsnova:86f5076: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:25.656  6443  6443 I com.arsnova: Using CollectorTypeCC GC.
+12-23 20:29:25.657  6443  6443 W com.arsnova: Unexpected CPU variant for x86: x86_64.
+12-23 20:29:25.657  6443  6443 W com.arsnova: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-23 20:29:26.169  6443  6443 E com.arsnova: Not starting debugger since process cannot load the jdwp agent.
+12-23 20:29:26.274  6443  6443 V GraphicsEnvironment: ANGLE GameManagerService for com.arsnova: false
+12-23 20:29:27.437   522  2247 I ImeTracker: com.arsnova:d72ef8f4: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-23 20:29:27.437   522  2247 I ImeTracker: com.arsnova:d72ef8f4: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-23 20:29:30.675   522  2562 I ImeTracker: com.arsnova:b128163f: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-23 20:29:30.675   522  2562 I ImeTracker: com.arsnova:b128163f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+memoria_pss_kb 50538
  App Summary
                        Pss(KB)                        Rss(KB)
                         ------                         ------
-           Java Heap:     3880                          38532
-         Native Heap:    16224                          19560
-                Code:     8852                          96424
-               Stack:      616                            624
+           Java Heap:     4296                          38796
+         Native Heap:    16576                          19836
+                Code:     8944                          98720
+               Stack:      708                            716
             Graphics:        0                              0
-       Private Other:    10332
-              System:     5779
-             Unknown:                                   15356
+       Private Other:    10228
+              System:     5989
+             Unknown:                                   15192
  
-           TOTAL PSS:    45683            TOTAL RSS:   170496      TOTAL SWAP (KB):        0
+           TOTAL PSS:    46741            TOTAL RSS:   173260      TOTAL SWAP (KB):        0
 cpu_en_reposo_ticks_20s 0
 cuadros_en_reposo_20s 0
 restos_de_importar_que_quedan_kb 51204
-datos_kb 58564
-cache_kb 51680
+datos_kb 58568
+cache_kb 51684
 instalado_kb 56764
-memoria_en_segundo_plano_pss_kb 45642
+memoria_en_segundo_plano_pss_kb 46889
