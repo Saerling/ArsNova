@@ -24,6 +24,10 @@ adb shell mkdir -p /data/data/$P/files/nb; adb shell rm -f /data/data/$P/files/n
 adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null
 adb shell chown -R $U:$U /data/data/$P/files; adb shell restorecon -R /data/data/$P/files
 adb shell am start -W -n $A >/dev/null; sleep 10; adb shell am force-stop $P
+# DIAGNÓSTICO
+{ echo "== archivos"; adb shell ls -l /data/data/$P/files/nb; echo "== indice"; adb shell head -c 700 /data/data/$P/files/nb/index.json; echo; echo "== log"; adb logcat -d | grep -E "com.arsnova|AndroidRuntime|erializ|ArsNova" | tail -60; } >> $R 2>&1
+adb exec-out screencap -p > medidas/diag-$TAG.png
+continue
 T=""
 for i in 1 2 3 4 5 6 7 8 9; do
   adb shell am force-stop $P; sleep 3
