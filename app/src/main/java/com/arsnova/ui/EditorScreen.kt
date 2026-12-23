@@ -202,6 +202,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     // el panel de zoom queda encima de la barra de herramientas cuando está abajo
     val zoomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (dock == 0 && !collapsed) (if (barArt) 164.dp else 86.dp) else 12.dp)
     val syncN = sync
+    // se leen aquí, no dentro de SideEffect: si no, encender la ventana o la regla no llegaba al lienzo
+    val zoomOn = zoomWin; val reglaOn = regla
     SideEffect {
         view.onState = { u, r, s -> canUndo = u; canRedo = r; hasSel = s; agrupada = view.selectionGrouped() }
         view.onChange = { dirty++ }
@@ -229,7 +231,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         view.shapeFill = if (shapeFill) (color and 0x00FFFFFF) or 0x40000000 else 0; view.shapeSnap = prefs.getBoolean("shapeSnap", true)
         view.hlStraight = slot.tool == Tool.HIGHLIGHTER && slot.mode == 1
         view.onErased = { if (prefs.getBoolean("eraseBack", false) && slot.tool == Tool.ERASER) { active = lastPen.coerceIn(0, slots.size - 1); prefs.edit().putInt("slot", active).apply() } }
-        view.setZoomWindow(zoomWin); view.setRulerOn(regla); view.zoomInsetBottom = with(density) { zoomInset.toPx() }
+        view.setZoomWindow(zoomOn); view.setRulerOn(reglaOn); view.zoomInsetBottom = with(density) { zoomInset.toPx() }
         view.penStyle = slot.style; view.pressSens = slot.sens; view.scribbleErase = prefs.getBoolean("scribbleErase", true); view.stabilize = if (beautify) maxOf(slot.stab, 0.4f) else slot.stab; view.shapesOn = shapesOn; view.stylusOnly = stylusOnly
         view.tapGestures = prefs.getBoolean("tapGestures", true); view.holdErase = prefs.getBoolean("holdErase", true); view.zoomLock = zoomLock; view.onZoom = { zoom = it }; view.pressCurve = when (prefs.getInt("press", 1)) { 0 -> 0.7f; 2 -> 1.45f; else -> 1f }; view.pLo = prefs.getFloat("pLo", 0f); view.pHi = prefs.getFloat("pHi", 1f)
     }
@@ -334,11 +336,11 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
             if (zoomWin && !latexView) {
                 val alto = with(density) { (boxH * 0.28f).toDp() }
                 Pill(Modifier.align(Alignment.BottomEnd).padding(bottom = zoomInset + alto + 8.dp, end = 12.dp)) {
-                    IconButton({ view.zoomWindowResize(1.25f) }) { Text("–", style = MaterialTheme.typography.titleLarge) }
+                    IconButton({ view.zoomWindowResize(1.25f) }) { Text("−", style = MaterialTheme.typography.headlineSmall) }
                     IconButton({ view.zoomWindowResize(0.8f) }) { Icon(ArsIcons.Add, "Más aumento") }
                     IconButton({ view.zoomWindowBack() }) { Icon(ArsIcons.Back, "Retroceder") }
                     IconButton({ view.zoomWindowNext() }) { Icon(ArsIcons.Forward, "Avanzar") }
-                    IconButton({ view.zoomWindowNewLine() }) { Text("↵", style = MaterialTheme.typography.titleLarge) }
+                    IconButton({ view.zoomWindowNewLine() }) { Text("↵", style = MaterialTheme.typography.headlineSmall) }
                     IconButton({ zoomWin = false }) { Icon(ArsIcons.Close, "Cerrar la ventana de zoom") }
                 }
             }
