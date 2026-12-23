@@ -226,12 +226,6 @@ object Nib {
             buf[4] = bx - NIB_Y * e; buf[5] = by + NIB_X * e; buf[6] = bx + NIB_Y * e; buf[7] = by - NIB_X * e
             emit(path, buf, 4)
         }
-        // esquinas del filo apenas redondeadas al empezar y al terminar, para que no queden picos
-        for (i in intArrayOf(if (from == 0) 0 else -1, if (cnt == nd.size / 3) cnt - 1 else -1)) {
-            if (i < 0) continue
-            val x = nd[3 * i]; val y = nd[3 * i + 1]; val h = (nd[3 * i + 2] - e).coerceAtLeast(0f)
-            disc(path, buf, x - NIB_X * h, y - NIB_Y * h, e); disc(path, buf, x + NIB_X * h, y + NIB_Y * h, e)
-        }
         return path
     }
 }
