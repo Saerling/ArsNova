@@ -40,7 +40,7 @@ class AudioCtl(private val ctx: Context, private val dir: File, private val nb: 
     fun stopRec() {
         // detener nada más empezar falla y deja un archivo que no suena (tocarlo cerraba la app): no se guarda
         val bien = runCatching { rec?.stop() }.isSuccess; rec?.release(); rec = null
-        recItem?.let { it.dur = System.currentTimeMillis() - it.start; if (bien) nb.recs.add(it) else File(dir, it.file).delete() }
+        recItem?.let { it.dur = System.currentTimeMillis() - it.start; if (bien) nb.recs.add(it) else File(dir, it.file).let { f -> if (it.dur < 2000 || f.length() == 0L) f.delete() } }
         recItem = null; recording = false
     }
 

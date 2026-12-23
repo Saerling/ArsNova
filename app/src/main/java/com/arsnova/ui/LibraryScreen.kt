@@ -226,7 +226,7 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, inicio: DeInicio? = null, 
     if (panelImportar) {
         @Composable fun fila(t: String, al: () -> Unit) = Row(Modifier.fillMaxWidth().clip(squircle(12)).clickable { panelImportar = false; al() }.defaultMinSize(minHeight = 46.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) { Text(t, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Icon(ArsIcons.Forward, null, Modifier.size(18.dp), tint = Ars.Muted) }
-        AlertDialog({ panelImportar = false }, title = { Text("Importar") }, confirmButton = { TextButton({ panelImportar = false }) { Text("Cerrar") } }, text = {
+        AlertDialog({ panelImportar = false }, modifier = Modifier.widthIn(max = 420.dp), title = { Text("Importar") }, confirmButton = { TextButton({ panelImportar = false }) { Text("Cerrar") } }, text = {
             Column {
                 fila("Un PDF para escribir encima") { pick.launch(arrayOf("application/pdf")) }
                 fila("Un cuaderno de StarNote") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }

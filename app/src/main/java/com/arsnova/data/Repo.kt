@@ -92,7 +92,7 @@ class Repo(private val ctx: Context) {
             if (local != null && local.updated > nb.updated) {
                 val otro = UUID.randomUUID().toString()
                 fun nombre(x: String) = if (x.startsWith("$id-")) otro + x.substring(id.length) else x
-                suyos.filter { it.name != f.name }.forEach { it.copyTo(File(dir, if (it.name == "$id.png") "$otro.png" else nombre(it.name)), overwrite = true) }
+                suyos.filter { it.name != f.name }.forEach { poner(it, File(dir, if (it.name == "$id.png") "$otro.png" else nombre(it.name))) }
                 val pages = nb.pages.mapTo(ArrayList()) { p -> Page(p.id, p.template, p.strokes, p.bg?.let(::nombre),
                     p.items.mapTo(ArrayList()) { i -> Item(i.id, i.kind, i.x, i.y, i.w, i.h, i.text, i.file?.let(::nombre), i.size, i.color, i.align, i.bold) }, p.ocr, p.paper, p.spacing, p.lines, p.tex) }
                 val copia = Notebook(otro, nb.title + " (copia)", nb.cover, nb.template, nb.updated, pages,
@@ -100,17 +100,38 @@ class Repo(private val ctx: Context) {
                 write(copia, null); aparte++
             } else {
                 // el .json va al final: hasta entonces el cuaderno de la tablet sigue como estaba
-                suyos.sortedBy { if (it.name == f.name) 1 else 0 }.forEach { it.copyTo(File(dir, it.name), overwrite = true) }
-                File(dir, "$id.bak").delete()
+                suyos.sortedBy { if (it.name == f.name) 1 else 0 }.forEach { poner(it, File(dir, it.name)) }
                 nuevos += indice.firstOrNull { it.id == id } ?: meta(nb); n++
             }
         }
         // lo que no es de ningún cuaderno de la copia (imágenes de versiones anteriores) solo se añade, no se pisa
-        archivos.filter { it.name !in usados && !it.name.endsWith(".json") }.forEach { val d = File(dir, it.name); if (!d.exists()) it.copyTo(d) }
+        archivos.filter { it.name !in usados && !it.name.endsWith(".json") }.forEach { val d = File(dir, it.name); if (!d.exists()) poner(it, d) }
         val ids = nuevos.map { it.id }.toSet()
         saveIndex(list().filter { it.id !in ids } + nuevos)
         return Restaurada(n + aparte, aparte)
     }
+
+    /** Pone [de] en el sitio de [a] de una sola vez: nunca queda el archivo borrado o a medias, ni hace falta el doble de espacio. */
+    private fun poner(de: File, a: File) {
+        if (de.renameTo(a)) return
+        val t = File(a.path + ".tmp")
+        java.io.FileOutputStream(t).use { o -> de.inputStream().use { it.copyTo(o) }; o.fd.sync() }
+        if (!t.renameTo(a)) error("No se pudo restaurar la copia")
+    }
+
+    /** Huella del cuaderno tal como está en disco (o null si no está). */
+    fun huella(id: String): String? = synchronized(candado) {
+        File(dir, "$id.json").takeIf { it.exists() }?.let { f -> java.security.MessageDigest.getInstance("SHA-1").digest(f.readBytes()).joinToString("") { "%02x".format(it) } }
+    }
+
+    /**
+     * Para la sincronización: escribe o borra solo si el cuaderno sigue como cuando se leyó ([antes]) y no está abierto.
+     * Se comprueba y se hace en el hilo de guardado, así que un guardado del editor no puede colarse en medio.
+     */
+    fun ponerSi(nb: Notebook, thumb: Bitmap?, antes: String?): Boolean =
+        io.submit(java.util.concurrent.Callable { synchronized(candado) { if (abierto == nb.id || huella(nb.id) != antes) false else { write(nb, thumb); true } } }).get()
+    fun borrarSi(id: String, antes: String?): Boolean =
+        io.submit(java.util.concurrent.Callable { synchronized(candado) { if (abierto == id || huella(id) != antes) false else { borrar(id); true } } }).get()
 
     /** Archivos (fondos, imágenes, audios) de cuadernos que ya no existen: lo que deja una importación cortada a medias. */
     fun limpiarHuerfanos(ahora: Long = System.currentTimeMillis()): Long = synchronized(candado) {
@@ -127,7 +148,7 @@ class Repo(private val ctx: Context) {
     }
 
     /** Si el archivo principal está dañado, se abre la copia del guardado anterior. */
-    fun load(id: String): Notebook = runCatching { read(File(dir, "$id.json")) }.getOrElse { read(File(dir, "$id.bak")) }
+    fun load(id: String): Notebook = synchronized(candado) { runCatching { read(File(dir, "$id.json")) }.getOrElse { read(File(dir, "$id.bak")) } }
 
     /** Lee por flujo (sin cargar el archivo entero como texto): un cuaderno grande ocupa la mitad de memoria al abrir. */
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -162,12 +183,12 @@ class Repo(private val ctx: Context) {
         runCatching { val nb = load(id); nb.folder = folder; write(nb, null) }
     }
 
-    fun delete(id: String) = io.execute {
-        synchronized(candado) {
-            File(dir, "$id.json").delete(); File(dir, "$id.bak").delete(); File(dir, "$id.tmp").delete(); thumb(id).delete()
-            dir.listFiles { f -> f.name.startsWith("$id-") }?.forEach { it.delete() }
-            saveIndex(list().filter { it.id != id })
-        }
+    fun delete(id: String) = io.execute { borrar(id) }
+
+    private fun borrar(id: String) = synchronized(candado) {
+        File(dir, "$id.json").delete(); File(dir, "$id.bak").delete(); File(dir, "$id.tmp").delete(); thumb(id).delete()
+        dir.listFiles { f -> f.name.startsWith("$id-") }?.forEach { it.delete() }
+        saveIndex(list().filter { it.id != id })
     }
 
     /** Importa un PDF: cada página se rasteriza como fondo anotable. Llamar fuera del hilo UI. */

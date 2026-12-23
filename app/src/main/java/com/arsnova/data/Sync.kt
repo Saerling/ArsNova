@@ -95,15 +95,18 @@ class Sync(private val ctx: Context, private val repo: Repo, private val conf: C
             man.nb[id] = Rem(rev, false, nb.updated); manDirty = true
             File(baseDir, "$id.json").writeBytes(bytes); state[id] = St(rev, rev); saveState()
         }
-        fun store(nb: Notebook, rev: String) {
-            pullAssets(nb); if (nb.id == Repo.abierto) return; repo.put(nb, thumbOf(nb))
+        /** false si mientras se bajaba lo abriste o cambió aquí: no se toca y se sincroniza la próxima vez. */
+        fun store(nb: Notebook, rev: String, antes: String?): Boolean {
+            pullAssets(nb); if (!repo.ponerSi(nb, thumbOf(nb), antes)) return false
             val bytes = localFile(nb.id).readBytes(); File(baseDir, "${nb.id}.json").writeBytes(bytes)
             state[nb.id] = St(rev, sha(bytes)); saveState()
+            return true
         }
 
         val ids = (repo.list().map { it.id } + man.nb.keys + state.keys).toSet()
         for (id in ids) {
             if (id == Repo.abierto) continue // lo tienes abierto: se sincroniza la próxima vez
+            val antes = repo.huella(id)
             val lf = localFile(id); val have = lf.exists(); val st = state[id]; val rm = man.nb[id]
             val changedHere = have && (st == null || st.hash != sha(lf.readBytes()))
             val changedThere = rm != null && (st == null || st.rev != rm.rev)
@@ -112,19 +115,19 @@ class Sync(private val ctx: Context, private val repo: Repo, private val conf: C
                 rm.del -> when {
                     !have -> { state.remove(id); saveState() }
                     changedHere -> { upload(id); up++ }   // se borró en otro lado, pero aquí se siguió escribiendo: vuelve
-                    else -> { repo.delete(id); repo.flush(); File(baseDir, "$id.json").delete(); state.remove(id); saveState(); deleted++ }
+                    else -> if (repo.borrarSi(id, antes)) { File(baseDir, "$id.json").delete(); state.remove(id); saveState(); deleted++ }
                 }
                 !have -> if (st != null && !changedThere) { man.nb[id] = rm.copy(del = true); manDirty = true; File(baseDir, "$id.json").delete(); state.remove(id); saveState(); deleted++ }
-                    else { val b = get("$id.json") ?: continue; store(json.decodeFromString<Notebook>(b.decodeToString()), rm.rev); down++ }
+                    else { val b = get("$id.json") ?: continue; if (store(json.decodeFromString<Notebook>(b.decodeToString()), rm.rev, antes)) down++ }
                 !changedHere && !changedThere -> {}
                 changedHere && !changedThere -> { upload(id); up++ }
-                !changedHere -> { val b = get("$id.json") ?: continue; store(json.decodeFromString<Notebook>(b.decodeToString()), rm.rev); down++ }
+                !changedHere -> { val b = get("$id.json") ?: continue; if (store(json.decodeFromString<Notebook>(b.decodeToString()), rm.rev, antes)) down++ }
                 else -> {
                     val b = get("$id.json") ?: continue
                     val remote = json.decodeFromString<Notebook>(b.decodeToString())
                     val base = runCatching { json.decodeFromString<Notebook>(File(baseDir, "$id.json").readText()) }.getOrNull()
                     val m = Merge.notebook(base, repo.load(id), remote)
-                    pullAssets(remote); if (id == Repo.abierto) continue; repo.put(m, thumbOf(m)); upload(id); merged++
+                    pullAssets(remote); if (!repo.ponerSi(m, thumbOf(m), antes)) continue; upload(id); merged++
                 }
             }
         }

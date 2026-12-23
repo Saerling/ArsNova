@@ -46,7 +46,8 @@ import java.io.File
 fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("ars", Context.MODE_PRIVATE) }
-    val loaded = remember(id) { runCatching { repo.load(id) }.getOrNull() }
+    // marcado como abierto antes de leerlo, y después de lo que quedara por guardar: ni la sincronización ni un guardado anterior se cuelan
+    val loaded = remember(id) { Repo.abierto = id; repo.flush(); runCatching { repo.load(id) }.getOrNull().also { if (it == null) Repo.abierto = null } }
     if (loaded == null) { LaunchedEffect(Unit) { android.widget.Toast.makeText(ctx, "No se pudo abrir este cuaderno", android.widget.Toast.LENGTH_LONG).show(); onBack() }; return }
     val nb: Notebook = loaded
     var pageIdx by remember { mutableIntStateOf(0) }
@@ -316,7 +317,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                             menu = false
                             // no se puede deshacer: si la página tiene algo, se pregunta antes
                             val p = nb.pages[pageIdx]
-                            if (p.strokes.isEmpty() && p.items.isEmpty() && p.bg == null) quitarPagina() else borrarPagina = true
+                            if (p.strokes.isEmpty() && p.items.isEmpty() && p.bg == null && p.tex.isBlank()) quitarPagina() else borrarPagina = true
                         }, leadingIcon = { Icon(ArsIcons.Trash, null) })
                         DropdownMenuItem({ Text("Plantilla: ${nb.pages[pageIdx].template.label()}") }, {
                             val p = nb.pages[pageIdx]; p.template = Template.entries[(p.template.ordinal + 1) % Template.entries.size]
