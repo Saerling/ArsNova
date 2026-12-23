@@ -6,6 +6,8 @@ mkdir -p medidas
 say() { echo "$*" | tee -a $R; }
 ADB=$(command -v adb); adb() { timeout 90 "$ADB" "$@"; }   # si el emulador se cae, no esperar para siempre
 adb root; adb wait-for-device; sleep 3
+# sin red: que no salga el aviso de versión nueva encima de las capturas
+adb shell svc wifi disable; adb shell svc data disable
 # todas las versiones de tools/medir/version, una tras otra en el mismo emulador y con el mismo guion
 for TAG in $(cat tools/medir/version); do
 R=medidas/$TAG.txt; : > $R
@@ -22,7 +24,7 @@ python3 tools/medir/sembrar.py /tmp/nb
 U=$(adb shell stat -c %u /data/data/$P | tr -d '\r')
 adb shell mkdir -p /data/data/$P/files/nb; adb shell rm -f /data/data/$P/files/nb/index.json
 adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null
-adb shell chown -R $U:$U /data/data/$P/files; adb shell restorecon -R /data/data/$P/files
+adb shell chown -R $U:$U /data/data/$P/files; adb shell chcon -R $(adb shell ls -dZ /data/data/$P | awk '{print $1}') /data/data/$P/files
 adb shell am start -W -n $A >/dev/null; sleep 10; adb shell am force-stop $P
 T=""
 for i in 1 2 3 4 5 6 7 8 9; do
@@ -31,16 +33,16 @@ for i in 1 2 3 4 5 6 7 8 9; do
   sleep 5
 done
 say "arranque_ms $T"
+say "cuadernos_listados $(adb shell cat /data/data/$P/files/nb/index.json | grep -o '"id"' | wc -l)"
 say "arranque_mediana_ms $(echo $T | tr ' ' '\n' | sort -n | sed -n 5p)"
 # restos de una importación cortada (50 MB, como los que deja StarNote): ¿siguen después de abrir la app?
 adb shell am force-stop $P
 adb shell mkdir -p /data/data/$P/cache; adb shell dd if=/dev/zero of=/data/data/$P/cache/starnote-resto.zip bs=1048576 count=50 2>/dev/null
-adb shell chown -R $U:$U /data/data/$P/cache; adb shell restorecon -R /data/data/$P/cache
+adb shell chown -R $U:$U /data/data/$P/cache; adb shell chcon -R $(adb shell ls -dZ /data/data/$P | awk '{print $1}') /data/data/$P/cache
 sleep 2
 adb shell am force-stop $P; sleep 2
 adb shell am start -W -n $A >/dev/null; sleep 1; adb exec-out screencap -p > medidas/$TAG-1-apertura.png
 sleep 14; adb exec-out screencap -p > medidas/$TAG-2-inicio.png
-{ echo "== diag"; adb shell ls -lZ /data/data/$P/files/nb; echo "== indice"; adb shell head -c 300 /data/data/$P/files/nb/index.json; echo; adb logcat -d | grep -E "AndroidRuntime|erializ|ArsNova|avc:.*arsnova| u2\.|com\.arsnova *:" | tail -25; } >> $R 2>&1
 PID=$(adb shell pidof $P | tr -d '\r')
 say "memoria_pss_kb $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS|TOTAL:' | head -1 | tr -s ' ' | sed 's/^ *//' | grep -oE '[0-9]+' | head -1)"
 adb shell dumpsys meminfo $P | sed -n '/App Summary/,/TOTAL/p' | tee -a $R
@@ -76,8 +78,9 @@ done
 set -- $(cat tools/medir/version); R=medidas/actualizar.txt; : > $R
 adb uninstall $P >/dev/null 2>&1; adb install -r -g app-$1.apk; adb shell am start -W -n $A >/dev/null; sleep 8; adb shell am force-stop $P
 U=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); adb shell mkdir -p /data/data/$P/files/nb; adb shell rm -f /data/data/$P/files/nb/index.json
-adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null; adb shell chown -R $U:$U /data/data/$P/files; adb shell restorecon -R /data/data/$P/files
+adb push /tmp/nb/. /data/data/$P/files/nb/ >/dev/null; adb shell chown -R $U:$U /data/data/$P/files; adb shell chcon -R $(adb shell ls -dZ /data/data/$P | awk '{print $1}') /data/data/$P/files
 adb shell am start -W -n $A >/dev/null; sleep 10; adb shell am force-stop $P
 adb install -r -g app-$2.apk; adb shell am start -W -n $A >/dev/null; sleep 14
 adb exec-out screencap -p > medidas/actualizar.png
+U2=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); say "uid_antes_y_despues $U $U2"
 say "cuadernos_en_indice_tras_actualizar $(adb shell cat /data/data/$P/files/nb/index.json | grep -o '"id"' | wc -l)"
