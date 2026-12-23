@@ -27,11 +27,19 @@ class StarNoteRespaldoTest {
         assertEquals(1, t.nuevas)
     }
 
+    /** Una nota mínima (solo el título): el fixture trae un PDF que aquí no se puede pintar, y una nota con fondos fallidos sí se deja reimportar. */
+    private fun notaMinima(titulo: String): ByteArray {
+        val t = titulo.toByteArray(); val campo6 = byteArrayOf(0x32, t.size.toByte()) + t
+        val info = byteArrayOf(0x0A, campo6.size.toByte()) + campo6
+        return java.io.ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z -> z.putNextEntry(java.util.zip.ZipEntry("doc/note/pb/note_info")); z.write(info); z.closeEntry() } }.toByteArray()
+    }
+
     @Test fun reimportarNoDuplica() {
         val repo = Repo(RuntimeEnvironment.getApplication())
-        val a = fixture().use { repo.importStarNote(it, "StarNote", 0) }
-        val b = fixture().use { repo.importStarNote(it, "StarNote", 0) }
+        val a = repo.importStarNote(notaMinima("Uno").inputStream(), "StarNote", 0)
+        val b = repo.importStarNote(notaMinima("Uno").inputStream(), "StarNote", 0)
         assertEquals(0, b.nuevas); assertEquals(1, b.repetidas); assertEquals(a.primero, b.primero); assertEquals(1, repo.list().size)
+        assertEquals(1, repo.importStarNote(notaMinima("Dos").inputStream(), "StarNote", 0).nuevas); assertEquals(2, repo.list().size)
     }
 
     @Test fun limpiaLoQueDejoUnaImportacionCortada() {
