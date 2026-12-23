@@ -23,9 +23,11 @@ object Nib {
     class Pen(val base: Float, val gain: Float, val gamma: Float, val scale: Float = 1f,
         val taperIn: Float = 0f, val taperOut: Float = 0f, val tip: Float = 0.3f, val follow: Float = 0.5f)
 
-    private val ballpoint = Pen(0.70f, 0.50f, 0.9f, taperIn = 0.9f, tip = 0.55f)
+    // bolígrafo: en Goodnotes, Huawei Notes y Notability es casi uniforme y sin punta afilada
+    private val ballpoint = Pen(0.70f, 0.50f, 0.9f, taperIn = 0.35f, tip = 0.75f)
     private val fountain = Pen(0.28f, 1.05f, 1.25f, taperIn = 1.6f, taperOut = 2.2f, tip = 0.12f, follow = 0.45f)
-    private val pencil = Pen(0.62f, 0.55f, 1f, taperIn = 0.6f, tip = 0.6f)
+    // lápiz: en StarNote el grosor casi no cambia; apretar oscurece (capas de grafito) más que ensanchar
+    private val pencil = Pen(0.72f, 0.35f, 1f, taperIn = 0.6f, tip = 0.6f)
     private val brush = Pen(0.06f, 0.94f, 1.5f, scale = 1.3f, taperIn = 2.5f, taperOut = 4f, tip = 0.04f, follow = 0.35f)
     private val mono = Pen(1f, 0f, 1f)
     private val crayon = Pen(0.78f, 0.42f, 1f, taperIn = 0.3f, tip = 0.75f, follow = 0.4f)
@@ -223,6 +225,12 @@ object Nib {
             buf[0] = ax + NIB_Y * e; buf[1] = ay - NIB_X * e; buf[2] = ax - NIB_Y * e; buf[3] = ay + NIB_X * e
             buf[4] = bx - NIB_Y * e; buf[5] = by + NIB_X * e; buf[6] = bx + NIB_Y * e; buf[7] = by - NIB_X * e
             emit(path, buf, 4)
+        }
+        // esquinas del filo apenas redondeadas al empezar y al terminar, para que no queden picos
+        for (i in intArrayOf(if (from == 0) 0 else -1, if (cnt == nd.size / 3) cnt - 1 else -1)) {
+            if (i < 0) continue
+            val x = nd[3 * i]; val y = nd[3 * i + 1]; val h = (nd[3 * i + 2] - e).coerceAtLeast(0f)
+            disc(path, buf, x - NIB_X * h, y - NIB_Y * h, e); disc(path, buf, x + NIB_X * h, y + NIB_Y * h, e)
         }
         return path
     }

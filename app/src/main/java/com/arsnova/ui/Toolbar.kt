@@ -51,9 +51,11 @@ data class Slot(val tool: Tool, val style: Int, val color: Int, val width: Float
 }
 
 object Slots {
+    /** El bolígrafo apenas responde a la presión, como el de Goodnotes, Huawei Notes o Notability; se sube en su panel. */
+    const val BALL_SENS = 0.15f
     private val json = Json { ignoreUnknownKeys = true }
     /** Como en Apple: cada lápiz es su propio botón, con su color, grosor y estabilización. */
-    val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 3.5f), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f),
+    val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 3.5f, sens = BALL_SENS), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f),
         Slot(Tool.HIGHLIGHTER, 6, 0xFFF2B705.toInt(), 28f, 0.5f), Slot(Tool.ERASER, 0, 0, 16f), Slot(Tool.LASSO, 0, 0, 0f), Slot(Tool.TAPE, 0, 0xFF7FB3D5.toInt(), 44f), Slot(Tool.LASER, 0, 0xFFFF3B30.toInt(), 8f))
     /** Orden de estilos de lápiz: los que tienen Goodnotes, Notability, StarNote, Noteshelf o Huawei Notes. */
     val penOrder = listOf(0, 1, 14, 2, 3, 7, 5)
@@ -66,7 +68,7 @@ object Slots {
         else -> s.copy(style = 5)
     }
     fun fresh(t: Tool, style: Int = 0) = when (t) { Tool.HIGHLIGHTER -> defaults[3]; Tool.ERASER -> defaults[4]; Tool.LASSO -> defaults[5]; Tool.TAPE -> defaults[6]; Tool.LASER -> defaults[7]
-        else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), if (style == 3) 9f else 4f) }
+        else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), if (style == 3) 9f else 4f, sens = if (base(style) == 0) BALL_SENS else 0.5f) }
     fun load(p: SharedPreferences): List<Slot> = runCatching { json.decodeFromString<List<Slot>>(p.getString("slots2", null)!!) }.getOrNull()?.takeIf { it.isNotEmpty() }
         ?.map(::migrate) ?: defaults
     fun save(p: SharedPreferences, s: List<Slot>) = p.edit().putString("slots2", json.encodeToString(s)).apply()

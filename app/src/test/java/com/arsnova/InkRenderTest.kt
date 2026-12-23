@@ -68,7 +68,10 @@ class InkRenderTest {
         filas.forEachIndexed { i, (nombre, st, w) ->
             val y = 30f + alto * i; val color = if (st == 6) 0x66F2B705 else 0xFF1D1B18.toInt()
             c.drawText(nombre, 8f, y - 19f, rotulo)
-            listOf(bucles(y), rampa(y), latigo(y)).forEachIndexed { k, pts -> Ink.drawStroke(c, Stroke((i * 10 + k).toLong(), color, w, st == 6, pts, style = st)) }
+            listOf(bucles(y), rampa(y), latigo(y)).forEachIndexed { k, pts ->
+                // el bolígrafo sale con la sensibilidad de fábrica, igual que en la app
+                if (com.arsnova.ui.Slots.base(st) == 0) for (j in 2 until pts.size step 3) pts[j] = 0.5f + (pts[j] - 0.5f) * 2f * com.arsnova.ui.Slots.BALL_SENS
+                Ink.drawStroke(c, Stroke((i * 10 + k).toLong(), color, w, st == 6, pts, style = st)) }
         }
         File("build/shots").apply { mkdirs() }.let { File(it, "trazos.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 100, o) } }
     }
