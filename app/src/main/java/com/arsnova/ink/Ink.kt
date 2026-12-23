@@ -138,7 +138,7 @@ object Ink {
     fun drawLive(c: Canvas, pts: FloatArray, n: Int, width: Float, style: Int, color: Int, tapePattern: Int = 0, live: Live? = null) {
         hidOf = false; tapePatternOf = tapePattern
         if (style == 2) { if (n >= 3) drawGrafito(c, Nib.capasGrafito(pts, n, width), color); return }
-        val nib = !(style == 5 || style == 6 || style in 8..11 || style == 13)
+        val nib = !(style == 5 || style == 6 || style in 8..11 || style == 13 || style == 15)
         if (live == null || !nib || (color ushr 24) != 255 || n < 9) { draw(c, buildPath(pts, n, width, style), pts, n, width, style, color); return }
         if (n < live.rawN) live.reset(); live.rawN = n
         val nd = Nib.nodes(pts, n, width, style, live.st); val last = nd.size / 3 - 1; val s = live.st[0] - 1
@@ -165,6 +165,8 @@ object Ink {
                     while (dist > width * 0.8f) { dist -= width * 0.8f; c.drawCircle(x1 + (rnd.nextFloat() - .5f) * width * 0.5f, y1 + (rnd.nextFloat() - .5f) * width * 0.5f, width * (0.25f + 0.25f * pts[3 * k + 2]), fill) } }; return }
             11 -> { drawTape(c, path, width, color, hidOf); return }
             13 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(width * 2.6f, width * 2.2f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
+            // puntos: trazos mínimos con punta redonda, cada punto del diámetro del grosor
+            15 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(0.01f, width * 2.4f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
         }
         if (style == 2) { if (n >= 3) drawGrafito(c, Nib.capasGrafito(pts, n, width), color); return }
         fill.color = color; fill.shader = if (style == 12) wax else null
@@ -175,7 +177,7 @@ object Ink {
     fun buildPath(pts: FloatArray, n: Int, width: Float, style: Int): Path {
         val path = Path(); val cnt = n / 3
         if (cnt == 0) return path
-        if (style == 5 || style == 6 || style in 8..11 || style == 13) {
+        if (style == 5 || style == 6 || style in 8..11 || style == 13 || style == 15) {
             var px = pts[0]; var py = pts[1]; path.moveTo(px, py)
             if (cnt == 1) path.lineTo(px + 0.1f, py)
             for (i in 1 until cnt) {

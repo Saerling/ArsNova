@@ -59,8 +59,8 @@ class InkRenderTest {
         fun bucles(y: Float) = gen(150) { t -> val a = t * 6 * PI.toFloat(); Triple(30f + t * 170 - 9 * sin(a), y + 13 * cos(a), 0.25f + 0.5f * max(0f, sin(a))) }
         fun rampa(y: Float) = gen(60) { t -> Triple(235f + t * 110, y, 0.05f + 0.95f * t) }
         fun latigo(y: Float) = gen(12) { t -> Triple(370f + t * 90, y + 12 - 24 * t * t, 0.55f) }
-        val filas = listOf(Triple("Bolígrafo", 0, 3.5f), Triple("Pluma", 1, 4f), Triple("Pluma suave", 14, 4f), Triple("Lápiz", 2, 5f),
-            Triple("Pincel", 3, 9f), Triple("Monolínea", 4, 3.5f), Triple("Caligrafía", 7, 7f), Triple("Crayón", 12, 8f), Triple("Resaltador", 6, 24f))
+        val filas = listOf(Triple("Bolígrafo", 0, 3.5f), Triple("Bolígrafo en guiones", 13, 3.5f), Triple("Bolígrafo en puntos", 15, 4f), Triple("Pluma", 1, 4f),
+            Triple("Pluma suave", 14, 4f), Triple("Lápiz", 2, 5f), Triple("Pincel", 3, 9f), Triple("Caligrafía", 7, 7f), Triple("Rotulador", 5, 7f), Triple("Resaltador", 6, 24f))
         val sc = 3f; val alto = 46f
         val b = Bitmap.createBitmap((480 * sc).toInt(), ((alto * filas.size + 8) * sc).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(b); c.drawColor(Color.WHITE); c.scale(sc, sc); Ink.darkPaper = false

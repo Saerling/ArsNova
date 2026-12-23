@@ -3,7 +3,7 @@
 ## Hoy
 Motor propio en `app/src/main/java/com/arsnova/ink`:
 - `Nib.kt`: geometría del trazo (presión con inercia, afinado de puntas, Catmull-Rom, unión de piezas convexas). Se puede construir por tramos (`addRange`) y sabe qué parte del trazo ya es definitiva (`nodes(..., stable)`).
-- `Ink.kt`: pinceles (bolígrafo, pluma, lápiz con grano e inclinación, crayón, rotulador, pincel, caligrafía, monolínea, discontinua, acuarela, resaltador, cinta) y el trazo en curso incremental (`Ink.Live`: la parte seca se guarda, cada cuadro solo arma la cola).
+- `Ink.kt`: pinceles (bolígrafo continuo, en guiones o en puntos, pluma, pluma suave, lápiz con grano e inclinación, rotulador, pincel, caligrafía, resaltador, cinta; monolínea, crayón y acuarela solo se dibujan en notas antiguas) y el trazo en curso incremental (`Ink.Live`: la parte seca se guarda, cada cuadro solo arma la cola).
 - `InkView.kt`: entrada (puntos históricos, predicción `androidx.input:motionprediction`, `requestUnbufferedDispatch`, rechazo de palma, `FLAG_CANCELED`), cachés en bitmap por página, repintado de la zona sucia, deshacer/rehacer.
 - `Shapes.kt`: reconocimiento al mantener el lápiz (elipse/círculo, rectángulo/cuadrado, triángulo, polígonos 5-8, flecha, línea quebrada, curva) y regla de 15°.
 
@@ -25,7 +25,7 @@ Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (a
 
 ## Borrado (`Borrado.kt`)
 - El borrador barre una cápsula entre muestra y muestra (no deja saltos al ir rápido); el de píxel corta justo en el borde del círculo, contando el grosor del trazo.
-- Tachar para borrar: bolígrafo, pluma o monolínea, al menos cinco pasadas sobre lo escrito. Se apaga en el panel del lápiz.
+- Tachar para borrar: bolígrafo, pluma o pluma suave, al menos cinco pasadas sobre lo escrito. Se apaga en el panel del lápiz.
 
 ## Grafito y portapapeles de tinta
 
@@ -34,3 +34,7 @@ Ajustes › Lápiz › «Tinta de baja latencia». Un `InProgressStrokesView` (a
 - Con el lazo: Copiar y Cortar guardan la selección; Pegar la pone en el centro de lo que se ve, también en otra hoja u otro cuaderno (las imágenes se copian con el nombre del cuaderno destino).
 - Pluma suave (estilo 14): cuerpo lleno y puntas redondas, sin afinado marcado.
 - Lazo: Agrupar/Desagrupar (campo opcional `grupo` del trazo), Al frente y Atrás.
+
+## Ventana de zoom y regla (`ZoomBox.kt`, `Ruler.kt`)
+- Ventana de zoom: panel abajo (28 % del alto) con la zona marcada en la hoja; la esquina azul la arrastra. Un trazo que termina pasado el 80 % del panel la avanza tras 0,7 s. Botones: aumento, atrás, adelante, renglón nuevo y cerrar.
+- Regla: se arrastra por el centro y se gira con el tirador (se pega cada 15°). Un trazo que empieza junto a un borde sigue ese borde.

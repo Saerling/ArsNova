@@ -41,8 +41,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** Estilos de tinta: 0 bolígrafo, 1 pluma, 2 lápiz, 3 pincel, 4 monolínea, 5 rotulador, 6 resaltador. */
-/** Los índices 8 (Neón) y 10 (Puntillismo) ya no se ofrecen: solo se conservan para dibujar notas antiguas. */
-val StyleNames = listOf("Bolígrafo", "Pluma estilográfica", "Lápiz", "Pincel", "Monolínea", "Rotulador", "Resaltador", "Caligrafía", "Neón", "Acuarela", "Puntillismo", "Cinta", "Crayón", "Línea discontinua", "Pluma suave")
+/** Los índices 4 (Monolínea), 8 (Neón), 9 (Acuarela), 10 (Puntillismo) y 12 (Crayón) ya no se ofrecen: ninguna app de apuntes Android los tiene.
+ * Solo se conservan para dibujar notas antiguas. 13 y 15 son el bolígrafo en guiones y en puntos. */
+val StyleNames = listOf("Bolígrafo", "Pluma estilográfica", "Lápiz", "Pincel", "Monolínea", "Rotulador", "Resaltador", "Caligrafía", "Neón", "Acuarela", "Puntillismo", "Cinta", "Crayón", "Bolígrafo en guiones", "Pluma suave", "Bolígrafo en puntos")
 
 @Serializable
 data class Slot(val tool: Tool, val style: Int, val color: Int, val width: Float, val stab: Float = 0.2f, val mode: Int = 0, val sens: Float = 0.5f) {
@@ -54,12 +55,20 @@ object Slots {
     /** Como en Apple: cada lápiz es su propio botón, con su color, grosor y estabilización. */
     val defaults = listOf(Slot(Tool.PEN, 0, 0xFF1D1B18.toInt(), 3.5f), Slot(Tool.PEN, 1, 0xFF2D5BD9.toInt(), 4f), Slot(Tool.PEN, 2, 0xFF3A3A3C.toInt(), 5f),
         Slot(Tool.HIGHLIGHTER, 6, 0xFFF2B705.toInt(), 28f, 0.5f), Slot(Tool.ERASER, 0, 0, 16f), Slot(Tool.LASSO, 0, 0, 0f), Slot(Tool.TAPE, 0, 0xFF7FB3D5.toInt(), 44f), Slot(Tool.LASER, 0, 0xFFFF3B30.toInt(), 8f))
-    /** Orden de estilos de lápiz. */
-    val penOrder = listOf(0, 1, 14, 2, 12, 5, 3, 7, 4, 13, 9)
+    /** Orden de estilos de lápiz: los que tienen Goodnotes, Notability, StarNote, Noteshelf o Huawei Notes. */
+    val penOrder = listOf(0, 1, 14, 2, 3, 7, 5)
+    /** Lápiz al que pertenece un estilo (los trazos en guiones y puntos son del bolígrafo). */
+    fun base(style: Int) = if (style == 13 || style == 15) 0 else style
+    /** Lápices retirados guardados en la barra: pasan al más parecido. */
+    fun migrate(s: Slot): Slot = if (s.tool != Tool.PEN || base(s.style) in penOrder) s else when (s.style) {
+        4 -> s.copy(style = 0, sens = 0f)
+        10, 12 -> s.copy(style = 2)
+        else -> s.copy(style = 5)
+    }
     fun fresh(t: Tool, style: Int = 0) = when (t) { Tool.HIGHLIGHTER -> defaults[3]; Tool.ERASER -> defaults[4]; Tool.LASSO -> defaults[5]; Tool.TAPE -> defaults[6]; Tool.LASER -> defaults[7]
         else -> Slot(Tool.PEN, style, 0xFF1D1B18.toInt(), if (style == 3) 9f else 4f) }
     fun load(p: SharedPreferences): List<Slot> = runCatching { json.decodeFromString<List<Slot>>(p.getString("slots2", null)!!) }.getOrNull()?.takeIf { it.isNotEmpty() }
-        ?.map { if (it.tool == Tool.PEN && it.style !in penOrder) it.copy(style = if (it.style == 10) 2 else 5) else it } ?: defaults
+        ?.map(::migrate) ?: defaults
     fun save(p: SharedPreferences, s: List<Slot>) = p.edit().putString("slots2", json.encodeToString(s)).apply()
     fun loadSwatches(p: SharedPreferences): List<Int> = p.getString("swatches", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 5 }
         ?: listOf(0xFF1D1B18, 0xFF2D5BD9, 0xFF34C759, 0xFFFFCC00, 0xFFFF3B30).map { it.toInt() }
@@ -108,7 +117,7 @@ private object PenArt {
         "wood" to g(0xFFD2A878, 0xFFF2D9B8, 0xFFC69A6B), "pink" to g(0xFFE8938F, 0xFFF9C2BE, 0xFFDE837F))
     fun key(s: Slot) = when (s.tool) { Tool.ERASER -> "eraser"; Tool.LASSO -> "lasso"; Tool.HIGHLIGHTER -> "highlighter"
         Tool.TAPE -> "tape"; Tool.LASER -> "laser"
-        else -> when (s.style) { 1 -> "fountain"; 2 -> "pencil"; 3 -> "brush"; 4 -> "monoline"; 5 -> "marker"; 7 -> "calligraphy"; 8 -> "neon"; 9 -> "watercolor"; 10 -> "dots"; 12 -> "crayon"; 13 -> "dash"; 14 -> "soft"; else -> "ballpoint" } }
+        else -> when (s.style) { 1 -> "fountain"; 2 -> "pencil"; 3 -> "brush"; 4 -> "monoline"; 5 -> "marker"; 7 -> "calligraphy"; 8 -> "neon"; 9 -> "watercolor"; 10 -> "dots"; 12 -> "crayon"; 13, 15 -> "dash"; 14 -> "soft"; else -> "ballpoint" } }
 }
 
 private fun DrawScope.toolArt(s: Slot, dark: Boolean) {
@@ -312,7 +321,8 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
                 .background(if (s.tool != Tool.TAPE && Color(s.color).luminance() > 0.72f) Color(0xFF1F1F22) else Color(0xFFFCFCFA)).border(1.dp, Ars.GlassBorder, squircle(18))) {
                 StrokePreview(s, Modifier.fillMaxSize(), onPaper = true) }
             if (s.tool == Tool.PEN) Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(70.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                Slots.penOrder.forEach { st -> ToolArt(s.copy(style = st), st == s.style, label = false) { onChange(s.copy(style = st)) } }
+                Slots.penOrder.forEach { st -> val on = st == Slots.base(s.style)
+                    ToolArt(s.copy(style = if (on) s.style else st), on, label = false) { if (!on) onChange(s.copy(style = st)) } }
             }
             @Composable fun Seg(opts: List<String>, sel: Int, on: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 opts.forEachIndexed { i, l -> SegmentedButton(sel == i, { on(i) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(l, maxLines = 1) } } }
@@ -321,6 +331,10 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
             @Composable fun Toggle(l: String, sub: String?, v: Boolean, on: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Column(Modifier.weight(1f)) { Text(l, color = cs.onSurface); if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = Ars.Muted) }
                 Switch(v, on) }
+            if (s.tool == Tool.PEN && Slots.base(s.style) == 0) {
+                val estilos = listOf(0, 13, 15)
+                Seg(listOf("Continuo", "Guiones", "Puntos"), estilos.indexOf(s.style).coerceAtLeast(0)) { onChange(s.copy(style = estilos[it])) }
+            }
             if (s.tool == Tool.ERASER) {
                 Seg(listOf("Objeto", "Píxel"), s.style) { onChange(s.copy(style = it)) }
                 var only by remember { mutableIntStateOf(prefs.getInt("eraseOnly", 0)) }
@@ -384,7 +398,7 @@ fun ToolSettings(s: Slot, swatches: List<Int>, shapesOn: Boolean, prefs: SharedP
                 if (s.tool == Tool.PEN) {
                     Stepper("Sensibilidad a la presión", Math.round(s.sens * 100).toFloat(), 0f..100f, 1f, "%") { onChange(s.copy(sens = it / 100f)) }
                     var scr by remember { mutableStateOf(prefs.getBoolean("scribbleErase", true)) }
-                    Toggle("Tachar para borrar", "Con bolígrafo, pluma o monolínea: tacha de ida y vuelta lo escrito", scr) { scr = it; pref("scribbleErase", it) }
+                    Toggle("Tachar para borrar", "Con bolígrafo, pluma o pluma suave: tacha de ida y vuelta lo escrito", scr) { scr = it; pref("scribbleErase", it) }
                 }
                 Stepper("Opacidad", Math.round((s.color ushr 24) / 2.55f).toFloat(), 10f..100f, 1f, "%") { onChange(s.copy(color = (s.color and 0x00FFFFFF) or ((it * 2.55f).toInt().coerceIn(20, 255) shl 24))) }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) { Text("Enderezar líneas y figuras", Modifier.weight(1f), color = cs.onSurface); Switch(shapesOn, onShapes) }

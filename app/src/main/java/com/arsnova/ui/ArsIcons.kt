@@ -57,6 +57,8 @@ object ArsIcons {
         "Sigma" to listOf("M17.5 7V5H6.5l6 7-6 7h11v-2"),
         "Star" to listOf("M12 3.8l2.5 5.1 5.6.8-4.05 3.95.95 5.55L12 16.6l-5 2.6.95-5.55L3.9 9.7l5.6-.8z"),
         "Up" to listOf("M5.5 14.5L12 8l6.5 6.5"),
+        "Ruler" to listOf("M3 15.5L15.5 3l5.5 5.5L8.5 21z", "M7 11.5l1.8 1.8M10 8.5l2.8 2.8M13 5.5l1.8 1.8"),
+        "ZoomBox" to listOf("M7 3.5h8v5H7z", "M3.5 12.5h17v8h-17z", "M7 8.5l-3.5 4M15 8.5l5.5 4"),
         "Shapes" to listOf("M4.5 13.5h7v7h-7z", "M13 17a3.75 3.75 0 1 0 7.5 0a3.75 3.75 0 1 0-7.5 0z", "M12 3.5l4.2 7H7.8z"),
     )
 
@@ -81,4 +83,5 @@ object ArsIcons {
     val Smile get() = this["Smile"]; val Copy get() = this["Copy"]; val AlignLeft get() = this["AlignLeft"]; val AlignCenter get() = this["AlignCenter"]
     val AlignRight get() = this["AlignRight"]; val Bold get() = this["Bold"]; val Folder get() = this["Folder"]; val Edit get() = this["Edit"]
     val Shapes get() = this["Shapes"]; val Sigma get() = this["Sigma"]; val Star get() = this["Star"]; val Up get() = this["Up"]
+    val Ruler get() = this["Ruler"]; val ZoomBox get() = this["ZoomBox"]
 }

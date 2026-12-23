@@ -62,6 +62,58 @@ class InkView(context: Context) : View(context) {
     /** Regla: las rectas se ajustan a múltiplos de 15° y los rectángulos/elipses casi regulares a cuadrado/círculo. */
     var shapeSnap = true
     private val live = Ink.Live()
+    /** Ventana de zoom (escribir en grande abajo) y regla en pantalla. */
+    val zoomBox = ZoomBox()
+    val ruler = Ruler()
+    private var boxPage: Page? = null
+    private var inBox = false   // el gesto actual empezó dentro del panel de zoom
+    private var rulerSide = 0   // el trazo actual va pegado a este borde de la regla
+    private var grabX = 0f; private var grabY = 0f
+    private var lastSX = 0f
+    private var zbBmp: Bitmap? = null; private var zbValid = false; private var zbPage = 0L; private var zbAt = FloatArray(3)
+    private val advanceBox = Runnable { zoomBox.advance(); invalidate() }
+    /** Aumento con el que se está escribiendo: el de la hoja o el del panel de zoom. */
+    private val inkScale get() = if (inBox) zoomBox.scale else scale
+    /** Espacio de abajo que ocupa la barra, para que el panel de zoom quede encima. */
+    var zoomInsetBottom = 0f
+        set(v) { if (field == v) return; field = v; if (zoomBox.on) { layoutPanel(); invalidate() } }
+
+    fun setZoomWindow(on: Boolean) {
+        if (zoomBox.on == on) return
+        zoomBox.on = on; inBox = false; removeCallbacks(advanceBox)
+        if (on) { layoutPanel(); placeZoomBox() } else { zbBmp?.recycle(); zbBmp = null; zbValid = false; clamp(); updateMatrix() }
+        invalidate()
+    }
+    fun zoomWindowBack() { removeCallbacks(advanceBox); zoomBox.back(); invalidate() }
+    fun zoomWindowNext() { removeCallbacks(advanceBox); zoomBox.advance(); invalidate() }
+    fun zoomWindowNewLine() { removeCallbacks(advanceBox); zoomBox.newLine(); invalidate() }
+    /** [factor] menor que 1 = más aumento. */
+    fun zoomWindowResize(factor: Float) { zoomBox.resize(zoomBox.w * factor); invalidate() }
+
+    fun setRulerOn(on: Boolean) {
+        if (ruler.on == on) return
+        ruler.on = on
+        if (on) { ruler.cx = width / 2f; ruler.cy = height * 0.42f; ruler.length = maxOf(width, height) * 1.1f; ruler.width = dp(64f); ruler.angle = 0f }
+        invalidate()
+    }
+
+    private fun layoutPanel() {
+        if (width == 0 || height == 0) return
+        zoomBox.px = dp(10f); zoomBox.pw = width - dp(20f); zoomBox.ph = height * 0.28f; zoomBox.py = height - zoomInsetBottom - zoomBox.ph
+        zoomBox.h = zoomBox.w * zoomBox.ph / zoomBox.pw; zoomBox.clamp()
+    }
+
+    /** Pone la zona donde quedó lo último escrito (o arriba de lo que se ve), a 2,5 veces el tamaño de la hoja. */
+    private fun placeZoomBox() {
+        val p = page ?: return; boxPage = p
+        zoomBox.resize(zoomBox.pw / (scale * 2.5f))
+        val last = p.strokes.lastOrNull { !it.hl && it.style != 11 }
+        val y = last?.let { it.bounds.centerY() - zoomBox.h / 2 } ?: maxOf(toPage(0f, topInset + dp(16f))[1], 40f)
+        zoomBox.moveTo(ZoomBox.INICIO, y)
+    }
+
+    /** Punto de la hoja [p] en la pantalla. */
+    private fun screenOf(p: Page, x: Float, y: Float) = floatArrayOf(x * scale + tx, (y + top(pages.indexOf(p))) * scale + ty)
     private var tiltSum = 0f; private var tiltN = 0
     private fun curTilt() = if ((curStyle == 2 || curStyle == 12) && tiltN > 0) (Math.round(tiltSum / tiltN * 20f) / 20f) else 0f
     /** Resaltador con regla: cada trazo es una recta de donde se apoya a donde se suelta. */
@@ -114,7 +166,7 @@ class InkView(context: Context) : View(context) {
                     val ids = strokes.keys.toSet(); postOnAnimation { postOnAnimation { runCatching { v.removeFinishedStrokes(ids) } } } } }) }
     private var wetId: androidx.ink.authoring.InProgressStrokeId? = null
     /** Estilos que la capa sabe imitar: bolígrafo y pluma (con presión), monolínea y rotulador (grosor fijo). */
-    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !curHl && !snapped && !shaping && stabilize < 0.5f && kotlin.math.abs(pressSens - 0.5f) < 0.15f && curStyle in WET_STYLES
+    private fun wetOk() = wet != null && isStylus && mode == Mode.DRAW && !inBox && rulerSide == 0 && !curHl && !snapped && !shaping && stabilize < 0.5f && kotlin.math.abs(pressSens - 0.5f) < 0.15f && curStyle in WET_STYLES
     private fun wetBrush(): androidx.ink.brush.Brush {
         val fam = if (curStyle == 4 || curStyle == 5) androidx.ink.brush.StockBrushes.marker() else androidx.ink.brush.StockBrushes.pressurePen()
         return androidx.ink.brush.Brush.createWithColorIntArgb(fam, color, (penWidth * scale).coerceAtLeast(1f), 0.1f)
@@ -147,7 +199,7 @@ class InkView(context: Context) : View(context) {
     /** Escribir true invalida las páginas cacheadas (se re-renderizan solo las visibles). */
     private var cacheDirty: Boolean
         get() = false
-        set(v) { if (v) { for (pc in pcache.values) pc.valid = false; vpValid = false } }
+        set(v) { if (v) { for (pc in pcache.values) pc.valid = false; vpValid = false; zbValid = false } }
     private fun dropCache() { pcache.values.forEach { it.bmp.recycle() }; pcache.clear(); vp?.recycle(); vp = null; vpValid = false }
     /** Con mucho zoom las páginas cacheadas se verían borrosas: lo visible se dibuja directo a resolución de pantalla. */
     private var vp: Bitmap? = null; private var vpValid = false; private var vpScale = 0f; private var vpTx = 0f; private var vpTy = 0f
@@ -164,7 +216,7 @@ class InkView(context: Context) : View(context) {
     private val livePaint = Paint(Paint.ANTI_ALIAS_FLAG); private val liveFill = Path()
     private val cursor = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x88000000.toInt(); strokeWidth = 2f }
 
-    private enum class Mode { NONE, DRAW, ERASE, LASSO, MOVE_SEL, NAV, TAP, LASER }
+    private enum class Mode { NONE, DRAW, ERASE, LASSO, MOVE_SEL, NAV, TAP, LASER, RULER, TURN, BOX }
     private var mode = Mode.NONE
     private var pid = -1; private var isStylus = false
 
@@ -453,7 +505,7 @@ class InkView(context: Context) : View(context) {
             is Op.Order -> { p.strokes.clear(); p.strokes.addAll(op.before); p.items.clear(); p.items.addAll(op.itsBefore) }
         }
     }
-    private fun push(op: Op) { if (op.pg == null) op.pg = page; val u = undos(); u.addLast(op); if (u.size > 300) u.removeFirst(); redos().clear(); notifyState() }
+    private fun push(op: Op) { zbValid = false; if (op.pg == null) op.pg = page; val u = undos(); u.addLast(op); if (u.size > 300) u.removeFirst(); redos().clear(); notifyState() }
     private fun after(op: Op? = null, dirty: RectF? = null) {
         val hadSel = hasSelection(); sel.clear(); selIt.clear()
         val pg = op?.pg
@@ -478,15 +530,18 @@ class InkView(context: Context) : View(context) {
     private fun clamp() {
         val m = dp(16f); val w = Ink.PAGE_W * scale
         tx = if (w <= width) (width - w) / 2 else tx.coerceIn(width - w - m, m)
-        val maxTy = topInset + m; val minTy = (height - contentH() * scale - dp(130f)).coerceAtMost(maxTy)
+        val maxTy = topInset + m; val panelExtra = if (zoomBox.on) zoomBox.ph + zoomInsetBottom else 0f
+        val minTy = (height - contentH() * scale - dp(130f) - panelExtra).coerceAtMost(maxTy)
         ty = ty.coerceIn(minTy, maxTy)
     }
-    private fun toPage(x: Float, y: Float): FloatArray { pt[0] = x; pt[1] = y; inv.mapPoints(pt); pt[1] -= pageOy; return pt }
+    private fun toPage(x: Float, y: Float): FloatArray {
+        if (inBox) { pt[0] = zoomBox.pageX(x); pt[1] = zoomBox.pageY(y); return pt }
+        pt[0] = x; pt[1] = y; inv.mapPoints(pt); pt[1] -= pageOy; return pt }
     /** Activa la página bajo un punto de pantalla. */
     private fun activateAt(sy: Float) {
         if (pages.isEmpty()) return
         pt[0] = 0f; pt[1] = sy; inv.mapPoints(pt)
-        val i = (pt[1] / (Ink.PAGE_H + gap)).toInt().coerceIn(0, pages.size - 1)
+        val i = if (inBox) pages.indexOf(boxPage).let { if (it < 0) pages.indexOf(page).coerceAtLeast(0) else it } else (pt[1] / (Ink.PAGE_H + gap)).toInt().coerceIn(0, pages.size - 1)
         if (pages[i] !== page) { clearSelection(); page = pages[i]; pageOy = top(i); notifyState() }
     }
     fun pagesChanged() {
@@ -501,7 +556,7 @@ class InkView(context: Context) : View(context) {
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) { tx = scroller.currX.toFloat(); ty = scroller.currY.toFloat(); clamp(); updateMatrix(); postInvalidateOnAnimation() }
     }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fitted = false }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { fitted = false; if (zoomBox.on) layoutPanel() }
     private fun targetRes() = (scale.coerceIn(0.4f, maxRes) * 8).toInt() / 8f
     private fun pageBitmap(p: Page, res: Float): Bitmap {
         var pc = pcache[p.id]
@@ -534,7 +589,7 @@ class InkView(context: Context) : View(context) {
 
     /** Repinta solo una zona de la página en las cachés (borrar, deshacer…): no se redibuja toda la hoja. */
     private fun repaint(p: Page, dirty: RectF) {
-        val r = RectF(dirty); r.inset(-3f, -3f)
+        val r = RectF(dirty); r.inset(-3f, -3f); zbValid = false
         pcache[p.id]?.takeIf { it.valid }?.let { pc -> val cc = Canvas(pc.bmp); cc.scale(pc.res, pc.res); cc.clipRect(r); paintPage(cc, p, r) }
         val i = pages.indexOf(p)
         if (vpOk() && i >= 0) { val cc = Canvas(vp!!); cc.concat(matrix); cc.translate(0f, top(i)); cc.clipRect(0f, 0f, Ink.PAGE_W, Ink.PAGE_H); cc.clipRect(r); paintPage(cc, p, r) }
@@ -643,6 +698,8 @@ class InkView(context: Context) : View(context) {
                 if (curHl) hlColor(color) else Ink.tiltColor(color, curStyle, tl), tapePattern, if (snapped || shaping || tl > 0f) null else live) }
         if (mode == Mode.LASSO) { dash.strokeWidth = 2f / scale; c.drawPath(lasso, dash) }
         c.restore()
+        if (zoomBox.on) drawZoomBox(c)
+        if (ruler.on) drawRuler(c)
         if (laser.isNotEmpty()) {
             val now = (android.os.SystemClock.uptimeMillis() - laserT0).toFloat()
             laser.removeAll { now - it[2] > laserMs && !(laserDot && mode == Mode.LASER) }
@@ -661,10 +718,71 @@ class InkView(context: Context) : View(context) {
             Tool.ERASER -> c.drawCircle(hoverX, hoverY, eraserRadius, cursor)
             Tool.PEN, Tool.HIGHLIGHTER -> {
                 hoverPaint.color = if (tool == Tool.HIGHLIGHTER) hlColor(color) else (color and 0x00FFFFFF) or 0x99000000.toInt()
-                c.drawCircle(hoverX, hoverY, ((if (tool == Tool.HIGHLIGHTER) hlWidth else penWidth) * scale / 2).coerceAtLeast(2.5f), hoverPaint)
+                c.drawCircle(hoverX, hoverY, ((if (tool == Tool.HIGHLIGHTER) hlWidth else penWidth) * (if (zoomBox.inPanel(hoverX, hoverY)) zoomBox.scale else scale) / 2).coerceAtLeast(2.5f), hoverPaint)
             }
             else -> {}
         }
+    }
+
+    // ---------- ventana de zoom y regla ----------
+    private val boxLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF3478F6.toInt() }
+    private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawZoomBox(c: Canvas) {
+        if (boxPage !in pages) { boxPage = page; zbValid = false }
+        val p = boxPage ?: return; val z = zoomBox
+        if (z.pw <= 1f) { layoutPanel(); if (z.pw <= 1f) return }
+        // la zona sobre la hoja, con la esquina para arrastrarla
+        c.save(); c.concat(matrix); c.translate(0f, top(pages.indexOf(p)))
+        boxLine.strokeWidth = dp(1.5f) / scale; c.drawRect(z.left, z.top, z.right, z.bottom, boxLine)
+        boxFill.color = boxLine.color; c.drawCircle(z.left, z.top, dp(8f) / scale, boxFill); c.restore()
+        val bw = z.pw.toInt().coerceAtLeast(1); val bh = z.ph.toInt().coerceAtLeast(1)
+        var b = zbBmp
+        if (b == null || b.width != bw || b.height != bh) { b?.recycle(); zbValid = false
+            b = try { Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888) } catch (e: OutOfMemoryError) { return }; zbBmp = b }
+        if (!zbValid || zbPage != p.id || zbAt[0] != z.left || zbAt[1] != z.top || zbAt[2] != z.w) {
+            val cc = Canvas(b); cc.drawColor(desk); cc.scale(z.scale, z.scale); cc.translate(-z.left, -z.top)
+            cc.clipRect(0f, 0f, Ink.PAGE_W, Ink.PAGE_H)
+            paintPage(cc, p, RectF(z.left, z.top, z.right, z.bottom))
+            zbValid = true; zbPage = p.id; zbAt[0] = z.left; zbAt[1] = z.top; zbAt[2] = z.w
+        }
+        boxFill.color = 0x33000000; c.drawRoundRect(z.px - dp(3f), z.py - dp(3f), z.px + z.pw + dp(3f), z.py + z.ph + dp(5f), dp(6f), dp(6f), boxFill)
+        c.drawBitmap(b, z.px, z.py, null)
+        if (inBox && mode == Mode.DRAW && curN > 0) {
+            c.save(); c.clipRect(z.px, z.py, z.px + z.pw, z.py + z.ph); c.translate(z.px, z.py); c.scale(z.scale, z.scale); c.translate(-z.left, -z.top)
+            val tl = curTilt()
+            Ink.drawLive(c, cur, curN + predN, if (curHl) hlWidth else Ink.tiltWidth(penWidth, curStyle, tl), curStyle, if (curHl) hlColor(color) else Ink.tiltColor(color, curStyle, tl))
+            c.restore()
+        }
+        // a partir de esta raya, al levantar el lápiz la zona avanza sola
+        boxFill.color = 0x223478F6; val bx = z.px + z.pw * ZoomBox.BORDE; c.drawRect(bx, z.py, bx + dp(1f), z.py + z.ph, boxFill)
+        boxLine.strokeWidth = dp(1.5f); c.drawRect(z.px, z.py, z.px + z.pw, z.py + z.ph, boxLine)
+    }
+
+    private val rulerText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = 0xFF2C2C2E.toInt() }
+
+    private fun drawRuler(c: Canvas) {
+        val r = ruler; val half = r.length / 2; val h = r.width / 2
+        c.save(); c.translate(r.cx, r.cy); c.rotate(r.angle)
+        boxFill.color = 0x66D9D6CF; c.drawRect(-half, -h, half, h, boxFill)
+        boxFill.color = 0xAA55524C.toInt(); c.drawRect(-half, -h, half, -h + dp(1f), boxFill); c.drawRect(-half, h - dp(1f), half, h, boxFill)
+        // marcas en milímetros de la hoja (la hoja mide 21 cm de ancho)
+        val mm = Ink.PAGE_W / 210f * scale; val every = if (mm < dp(3f)) 5 else 1
+        rulerText.textSize = dp(10f)
+        var i = 0
+        while (i * mm <= r.length) {
+            val x = -half + i * mm
+            val len = if (i % 10 == 0) dp(11f) else if (i % 5 == 0) dp(8f) else dp(5f)
+            c.drawRect(x, -h, x + 1f, -h + len, boxFill); c.drawRect(x, h - len, x + 1f, h, boxFill)
+            if (i % 10 == 0 && i > 0) c.drawText("${i / 10}", x, -h + dp(22f), rulerText)
+            i += every
+        }
+        val hx = r.length * 0.3f
+        boxFill.color = Color.WHITE; c.drawCircle(hx, 0f, dp(12f), boxFill)
+        boxLine.strokeWidth = dp(1.5f); c.drawCircle(hx, 0f, dp(12f), boxLine); c.drawCircle(hx, 0f, dp(5f), boxLine)
+        rulerText.textSize = dp(13f)
+        c.drawText("${(((-r.angle) % 180f + 180f) % 180f).toInt()}°", 0f, dp(5f), rulerText)
+        c.restore()
     }
 
     // ---------- input ----------
@@ -687,7 +805,14 @@ class InkView(context: Context) : View(context) {
                 navLock = (penNear || palma) && !isStylus   // la mano apoyada mientras escribes: hace falta un segundo dedo para mover la hoja
                 if (isStylus) lastStylus = e.eventTime
                 // con el lápiz cerca (o recién usado) un dedo es casi seguro la palma: navega, no dibuja
-                if (isStylus || (!stylusOnly && !palma && e.eventTime - lastStylus > 1200)) begin(e, 0) else { mode = Mode.NAV; navReset(e, -1) }
+                val escribe = isStylus || (!stylusOnly && !palma && e.eventTime - lastStylus > 1200)
+                inBox = zoomBox.inPanel(e.x, e.y)
+                if (inBox) { removeCallbacks(advanceBox)
+                    // en el panel solo se escribe o se borra; la palma apoyada no mueve la hoja
+                    if (escribe && (tool == Tool.PEN || tool == Tool.HIGHLIGHTER || tool == Tool.ERASER)) begin(e, 0) else mode = Mode.NONE
+                }
+                else if (!palma && grabTool(e)) invalidate()
+                else if (escribe) begin(e, 0) else { mode = Mode.NAV; navReset(e, -1) }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex; maxPointers = maxOf(maxPointers, e.pointerCount)
@@ -695,16 +820,22 @@ class InkView(context: Context) : View(context) {
                     // llega el lápiz con la mano ya apoyada: el lápiz siempre manda
                     stylusAt(e, i) -> if (!(isStylus && mode != Mode.NAV && mode != Mode.NONE)) {
                         if (mode == Mode.NAV) endNav(false) else cancelDraw()
-                        isStylus = true; lastStylus = e.eventTime; begin(e, i) }
+                        isStylus = true; lastStylus = e.eventTime; inBox = zoomBox.inPanel(e.getX(i), e.getY(i)); begin(e, i) }
                     mode == Mode.NAV -> navReset(e, -1)
                     !isStylus -> { cancelDraw(); mode = Mode.NAV; navReset(e, -1) }
                 }
             }
-            MotionEvent.ACTION_MOVE -> if (mode == Mode.NAV) navMove(e) else moveDraw(e)
+            MotionEvent.ACTION_MOVE -> when (mode) {
+                Mode.NAV -> navMove(e)
+                Mode.RULER -> { ruler.cx = e.x - grabX; ruler.cy = e.y - grabY; invalidate() }
+                Mode.TURN -> { ruler.turnTo(e.x, e.y); invalidate() }
+                Mode.BOX -> boxPage?.let { p -> val s = screenOf(p, 0f, 0f); zoomBox.moveTo((e.x - s[0]) / scale - grabX, (e.y - s[1]) / scale - grabY); invalidate() }
+                else -> moveDraw(e)
+            }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (mode == Mode.NAV) navReset(e, e.actionIndex)
                 // el sistema avisa (FLAG_CANCELED) cuando decide que ese contacto era la palma: lo dibujado con él se descarta
-                else if (e.getPointerId(e.actionIndex) == pid) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(e); mode = Mode.NONE }
+                else if (e.getPointerId(e.actionIndex) == pid) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(e); mode = Mode.NONE; inBox = false; rulerSide = 0 }
             }
             MotionEvent.ACTION_UP -> {
                 if (mode == Mode.NAV) {
@@ -713,11 +844,27 @@ class InkView(context: Context) : View(context) {
                     if (tap && maxPointers == 2 && canUndo()) { undo(); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                     else if (tap && maxPointers == 3 && redos().isNotEmpty()) { redo(); performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                 } else if (mode != Mode.NONE) { if (e.flags and FLAG_CANCELED != 0) cancelDraw() else endDraw(e) }
-                mode = Mode.NONE; invalidate()
+                mode = Mode.NONE; inBox = false; rulerSide = 0; invalidate()
             }
-            MotionEvent.ACTION_CANCEL -> { if (mode == Mode.NAV) endNav(false) else cancelDraw(); mode = Mode.NONE }
+            MotionEvent.ACTION_CANCEL -> { if (mode == Mode.NAV) endNav(false) else cancelDraw(); mode = Mode.NONE; inBox = false; rulerSide = 0 }
         }
         return true
+    }
+
+    /** ¿El gesto agarra la regla (cuerpo o tirador) o la esquina de la zona de zoom? */
+    private fun grabTool(e: MotionEvent): Boolean {
+        val x = e.x; val y = e.y
+        if (ruler.on) {
+            val (hx, hy) = ruler.handle()
+            if (hypot(x - hx, y - hy) < dp(24f)) { mode = Mode.TURN; pid = e.getPointerId(0); return true }
+            if (ruler.onBody(x, y, dp(18f))) { mode = Mode.RULER; pid = e.getPointerId(0); grabX = x - ruler.cx; grabY = y - ruler.cy; return true }
+        }
+        val p = boxPage
+        if (zoomBox.on && p != null && p in pages) {
+            val s = screenOf(p, zoomBox.left, zoomBox.top)
+            if (hypot(x - s[0], y - s[1]) < dp(26f)) { mode = Mode.BOX; pid = e.getPointerId(0); grabX = (x - s[0]) / scale; grabY = (y - s[1]) / scale; return true }
+        }
+        return false
     }
 
     private fun begin(e: MotionEvent, i: Int) {
@@ -726,7 +873,11 @@ class InkView(context: Context) : View(context) {
         fingerP = 0.5f; ptT = e.eventTime; ptX = e.getX(i); ptY = e.getY(i)
         val eraserBtn = e.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER || (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
         val t = if (eraserBtn) Tool.ERASER else tool
-        val sx = e.getX(i); val sy = e.getY(i); val q = toPage(sx, sy); val x = q[0]; val y = q[1]
+        var sx = e.getX(i); var sy = e.getY(i)
+        rulerSide = if (ruler.on && !inBox && (t == Tool.PEN || t == Tool.HIGHLIGHTER)) ruler.edgeAt(sx, sy, dp(18f)) else 0
+        if (rulerSide != 0) { val r = ruler.project(sx, sy, rulerSide, rulerGap(t == Tool.HIGHLIGHTER)); sx = r.first; sy = r.second }
+        lastSX = sx
+        val q = toPage(sx, sy); val x = q[0]; val y = q[1]
         if (tapMode) { mode = Mode.TAP; tdx = sx; tdy = sy; lastX = x; lastY = y; return }
         when (t) {
             Tool.PEN, Tool.HIGHLIGHTER -> {
@@ -734,7 +885,7 @@ class InkView(context: Context) : View(context) {
                 live.reset(); tiltSum = 0f; tiltN = 0; snapClosed = false; predN = 0
                 shaping = (shape > 0 && !curHl) || (curHl && hlStraight); if (shaping) { snapped = true; sx0 = x; sy0 = y }
                 euroX.reset(); euroY.reset(); euroX.filter(x, 0.004f); euroY.filter(y, 0.004f); euroT = e.eventTime
-                rawX = x; rawY = y; rawP = pressure(e.getPressure(i)); add(x, y, rawP); sigX = sx; sigY = sy; postSnap(); onInking(true)
+                rawX = x; rawY = y; rawP = pressure(e.getPressure(i)); add(x, y, rawP); sigX = sx; sigY = sy; if (rulerSide == 0) postSnap(); onInking(true)
                 downSX = sx; downSY = sy; removeCallbacks(holdToErase); if (isStylus && holdErase && !eraserBtn) postDelayed(holdToErase, 480)
                 if (wetOk()) wetId = runCatching { wet!!.startStroke(e, pid, wetBrush()) }.getOrNull()
             }
@@ -768,7 +919,7 @@ class InkView(context: Context) : View(context) {
             // inclinación: 0 = lápiz vertical. Al escribir normal se lleva a ~35-50°, así que solo cuenta cuando se tumba de verdad (sombrear)
             val tl = e.getAxisValue(MotionEvent.AXIS_TILT, i); tiltSum += ((tl - 0.95f) / 0.4f).coerceIn(0f, 1f); tiltN++ }
         predN = 0
-        val pred = if (mode == Mode.DRAW && !snapped && curN >= 3) predictor?.predict() else null
+        val pred = if (mode == Mode.DRAW && !snapped && rulerSide == 0 && curN >= 3) predictor?.predict() else null
         wetId?.let { id -> if (snapped || mode != Mode.DRAW) dropWet() else if (runCatching { wet!!.addToStroke(e, pid, id, pred) }.isFailure) dropWet() }
         pred?.let { pe ->
             val pi = pe.findPointerIndex(pid).coerceAtLeast(0)
@@ -782,7 +933,12 @@ class InkView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun point(sx: Float, sy: Float, pr: Float, time: Long) {
+    private fun rulerGap(hl: Boolean) = (if (hl) hlWidth else penWidth) * scale / 2 + 1f
+
+    private fun point(rx: Float, ry: Float, pr: Float, time: Long) {
+        var sx = rx; var sy = ry
+        if (rulerSide != 0 && mode == Mode.DRAW) { val r = ruler.project(rx, ry, rulerSide, rulerGap(curHl)); sx = r.first; sy = r.second }
+        lastSX = sx
         if (isStylus) { lastPenX = sx; lastPenY = sy; lastStylus = time }
         else if (time > ptT) {
             val v = hypot(sx - ptX, sy - ptY) / resources.displayMetrics.density / (time - ptT)
@@ -800,9 +956,9 @@ class InkView(context: Context) : View(context) {
                     return }
                 if (shaping) { shapeTo(x, y); return }
                 if (snapped) { if (!shapeLocked) line(x, y); return }
-                if (hypot(sx - sigX, sy - sigY) > 6f) { sigX = sx; sigY = sy; postSnap() }
+                if (rulerSide == 0 && hypot(sx - sigX, sy - sigY) > 6f) { sigX = sx; sigY = sy; postSnap() }
                 rawX = x; rawY = y; rawP = pressure(pr)
-                if (hypot(x - cur[curN - 3], y - cur[curN - 2]) * scale < 0.8f) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
+                if (hypot(x - cur[curN - 3], y - cur[curN - 2]) * inkScale < 0.8f) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
                 // Estabilización: filtro 1 € (suaviza el temblor cuando vas despacio y no frena cuando vas rápido).
                 // En la mitad alta del control se suma una "cuerda" corta para líneas y curvas largas muy limpias.
                 val bx = cur[curN - 3]; val by = cur[curN - 2]; var gx = x; var gy = y
@@ -810,7 +966,7 @@ class InkView(context: Context) : View(context) {
                     val dt = (time - euroT).coerceIn(1L, 40L) / 1000f; euroT = time
                     val cut = 0.9f + 13f * (1f - stabilize) * (1f - stabilize); euroX.minCutoff = cut; euroY.minCutoff = cut
                     gx = euroX.filter(x, dt); gy = euroY.filter(y, dt)
-                    val rope = Math.pow(((stabilize - 0.5f) * 2f).coerceAtLeast(0f).toDouble(), 1.5).toFloat() * dp(8f) / scale
+                    val rope = Math.pow(((stabilize - 0.5f) * 2f).coerceAtLeast(0f).toDouble(), 1.5).toFloat() * dp(8f) / inkScale
                     if (rope > 0.01f) { val d = hypot(gx - bx, gy - by); if (d <= rope) { if (rawP > cur[curN - 1]) cur[curN - 1] = rawP; return }
                         val f = (d - rope) / d; gx = bx + (gx - bx) * f; gy = by + (gy - by) * f }
                 }
@@ -872,7 +1028,7 @@ class InkView(context: Context) : View(context) {
     }
 
     private fun eraseAt(x: Float, y: Float) {
-        val p = page!!; val r = eraserRadius / scale; var hit = false; val dirty = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        val p = page!!; val r = eraserRadius / inkScale; var hit = false; val dirty = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
         // se borra todo lo barrido desde la muestra anterior, no solo el círculo de ahora
         val ax = lex; val ay = ley; lex = x; ley = y
         for (idx in p.strokes.indices.reversed()) {
@@ -897,7 +1053,7 @@ class InkView(context: Context) : View(context) {
     private fun scribble(p: Page): Boolean {
         if (!scribbleErase || !isStylus || curHl || snapped || shaping || curStyle !in SCRIBBLE_STYLES) return false
         val cand = p.strokes.filter { !it.hl && it.style != 11 && it.fill == 0 }
-        val hits = Borrado.tachados(cur, curN, cand.map { it.pts }, dp(20f) / scale)
+        val hits = Borrado.tachados(cur, curN, cand.map { it.pts }, dp(20f) / inkScale)
         if (hits.isEmpty()) return false
         val gone = ArrayList<Pair<Int, Stroke>>(); val dirty = RectF(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
         for (h in hits) { val s = cand[h]; val i = p.strokes.indexOf(s); if (i >= 0) { p.strokes.removeAt(i); gone += i to s; dirty.union(s.bounds) } }
@@ -913,7 +1069,7 @@ class InkView(context: Context) : View(context) {
         when (mode) {
             Mode.DRAW -> if (curN >= 3 && !(curStyle == 11 && (curN <= 3 || (!tapeFree && hypot(cur[curN - 3] - cur[0], cur[curN - 2] - cur[1]) * scale < dp(6f))))) {
                 // el estabilizador va un poco por detrás: el trazo termina donde de verdad se levantó el lápiz
-                if (!snapped && curStyle != 11 && hypot(rawX - cur[curN - 3], rawY - cur[curN - 2]) * scale > 1f) add(rawX, rawY, minOf(rawP, cur[curN - 1]))
+                if (!snapped && curStyle != 11 && hypot(rawX - cur[curN - 3], rawY - cur[curN - 2]) * inkScale > 1f) add(rawX, rawY, minOf(rawP, cur[curN - 1]))
                 val s = Stroke(if (curStyle == 11) (System.nanoTime() and 0x0FFFFFFFFFFFFFFFL) or (tapePattern.toLong() shl 60) else System.nanoTime(), if (curHl) hlColor(color) else color, if (curHl) hlWidth else if (curStyle == 11) (if (tapeMode == 2) rectH else tapeWidth) else penWidth, curHl, if (curStyle == 11 && !tapeFree) floatArrayOf(cur[0], cur[1], 0.5f, cur[curN - 3], cur[curN - 2], 0.5f) else cur.copyOf(curN), System.currentTimeMillis(), curStyle,
                     fill = if (!curHl && curStyle != 11 && shapeFill != 0 && ((shaping && shape >= 3) || (shapeLocked && snapClosed && shape > 0))) shapeFill else 0, tilt = if (snapped || shaping) 0f else curTilt())
                 p.strokes.add(s); push(Op.Add(s))
@@ -923,6 +1079,7 @@ class InkView(context: Context) : View(context) {
                 if (vpOk()) { val cc = Canvas(vp!!); cc.concat(matrix); cc.translate(0f, pageOy); cc.clipRect(0f, 0f, Ink.PAGE_W, Ink.PAGE_H); Ink.drawStroke(cc, s) } else vpValid = false }
                 if (p === pages.lastOrNull()) onNeedPage()
                 curN = 0; onChange()
+                if (inBox && lastSX > zoomBox.px + zoomBox.pw * ZoomBox.BORDE) postDelayed(advanceBox, 700)
             }
             Mode.ERASE -> { ex = -1f; if (commitErase() && tool == Tool.ERASER) { if (isAttachedToWindow) post { onErased() } else onErased() } }
             Mode.LASER -> postInvalidateOnAnimation()
@@ -1083,7 +1240,7 @@ class InkView(context: Context) : View(context) {
         mode = Mode.NONE; postInvalidateOnAnimation()
     }
 
-    companion object { private val clipS = ArrayList<Stroke>(); private val clipI = ArrayList<Item>(); private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4, 14); const val DESK = 0xFFE9E5DC.toInt()
+    companion object { private val clipS = ArrayList<Stroke>(); private val clipI = ArrayList<Item>(); private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4, 13, 14, 15); const val DESK = 0xFFE9E5DC.toInt()
         /** MotionEvent.FLAG_CANCELED (API 33). */
         private const val FLAG_CANCELED = 0x20 }
 }

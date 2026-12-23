@@ -139,4 +139,46 @@ class InkToolsTest {
         v.duplicateSelection(); assertEquals(5, pg.strokes.size)
         assertTrue("la copia es otro grupo", pg.strokes[3].grupo == pg.strokes[4].grupo && pg.strokes[3].grupo != a.grupo)
     }
+
+    @Test fun escribirEnLaVentanaDeZoomDejaLaTintaEnLaZona() {
+        val (v, pg) = view()
+        v.tool = Tool.PEN; v.setZoomWindow(true)
+        val z = v.zoomBox
+        drag(v, z.px + z.pw * 0.1f, z.py + z.ph * 0.5f, z.px + z.pw * 0.4f, z.py + z.ph * 0.6f)
+        assertEquals(1, pg.strokes.size)
+        val b = pg.strokes[0].bounds
+        assertTrue(b.left >= z.left - 4 && b.right <= z.right + 4 && b.top >= z.top - 4 && b.bottom <= z.bottom + 4)
+        // lo que en el panel mide 30 % del ancho, en la hoja mide 30 % de la zona (mucho más pequeño que en pantalla)
+        assertTrue(kotlin.math.abs(b.width() - z.w * 0.3f) < z.w * 0.06f)
+    }
+
+    @Test fun laZonaAvanzaYBajaDeRenglon() {
+        val z = com.arsnova.ink.ZoomBox().apply { on = true; pw = 1000f; ph = 250f; resize(400f) }
+        val x0 = z.left; z.advance(); assertTrue(z.left > x0)
+        val y0 = z.top; repeat(12) { z.advance() }
+        assertTrue(z.top > y0)
+        z.newLine(); assertEquals(z.lineStart, z.left, 0.01f)
+    }
+
+    @Test fun junto_a_la_regla_el_trazo_queda_recto() {
+        val (v, pg) = view()
+        v.tool = Tool.PEN; v.setRulerOn(true)
+        val r = v.ruler
+        // justo encima del borde superior, haciendo una curva
+        val y = r.cy - r.width / 2 - 6f
+        clock += 50; val t0 = clock; ev(v, MotionEvent.ACTION_DOWN, 300f, y, t0)
+        for (i in 1..20) ev(v, MotionEvent.ACTION_MOVE, 300f + i * 20f, y - (if (i % 2 == 0) 8f else 0f), t0)
+        ev(v, MotionEvent.ACTION_UP, 700f, y, t0)
+        assertEquals(1, pg.strokes.size)
+        val b = pg.strokes[0].bounds; val s = pg.strokes[0]
+        val ys = (1 until s.pts.size step 3).map { s.pts[it] }
+        assertTrue("el trazo no quedó recto: ${ys.min()}..${ys.max()}", ys.max() - ys.min() < 0.5f)
+        assertTrue(b.width() > 100f)
+    }
+
+    @Test fun losLapicesRetiradosPasanAlMasParecido() {
+        fun m(st: Int) = com.arsnova.ui.Slots.migrate(com.arsnova.ui.Slot(Tool.PEN, st, -1, 4f))
+        assertEquals(0, m(4).style); assertEquals(0f, m(4).sens, 0f)
+        assertEquals(2, m(12).style); assertEquals(5, m(9).style); assertEquals(13, m(13).style); assertEquals(15, m(15).style); assertEquals(14, m(14).style)
+    }
 }

@@ -111,6 +111,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     var zoomLock by remember { mutableStateOf(prefs.getBoolean("zoomLock", false)) }
     var zooms by remember { mutableStateOf(prefs.getString("zooms", "")!!.split(",").mapNotNull { it.toIntOrNull() }) }
     var boxH by remember { mutableFloatStateOf(1f) }
+    var zoomWin by remember { mutableStateOf(false) }      // ventana de zoom para escribir en grande
+    var regla by remember { mutableStateOf(false) }
     val tool = if (textTool) Tool.TEXT else slot.tool
     val color = slot.color
     fun updSlot(s: Slot) { slots = slots.toMutableList().also { it[active] = s }; Slots.save(prefs, slots) }
@@ -196,6 +198,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         if (indexing != null) { indexing = null; dirty++ }; search() } else { view.marks = emptyList(); view.markSel = -1 } }
     LaunchedEffect(query) { if (finding) { delay(220); search() } }
 
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // el panel de zoom queda encima de la barra de herramientas cuando está abajo
+    val zoomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (dock == 0 && !collapsed) (if (barArt) 164.dp else 86.dp) else 12.dp)
     val syncN = sync
     SideEffect {
         view.onState = { u, r, s -> canUndo = u; canRedo = r; hasSel = s; agrupada = view.selectionGrouped() }
@@ -224,6 +229,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         view.shapeFill = if (shapeFill) (color and 0x00FFFFFF) or 0x40000000 else 0; view.shapeSnap = prefs.getBoolean("shapeSnap", true)
         view.hlStraight = slot.tool == Tool.HIGHLIGHTER && slot.mode == 1
         view.onErased = { if (prefs.getBoolean("eraseBack", false) && slot.tool == Tool.ERASER) { active = lastPen.coerceIn(0, slots.size - 1); prefs.edit().putInt("slot", active).apply() } }
+        view.setZoomWindow(zoomWin); view.setRulerOn(regla); view.zoomInsetBottom = with(density) { zoomInset.toPx() }
         view.penStyle = slot.style; view.pressSens = slot.sens; view.scribbleErase = prefs.getBoolean("scribbleErase", true); view.stabilize = if (beautify) maxOf(slot.stab, 0.4f) else slot.stab; view.shapesOn = shapesOn; view.stylusOnly = stylusOnly
         view.tapGestures = prefs.getBoolean("tapGestures", true); view.holdErase = prefs.getBoolean("holdErase", true); view.zoomLock = zoomLock; view.onZoom = { zoom = it }; view.pressCurve = when (prefs.getInt("press", 1)) { 0 -> 0.7f; 2 -> 1.45f; else -> 1f }; view.pLo = prefs.getFloat("pLo", 0f); view.pHi = prefs.getFloat("pHi", 1f)
     }
@@ -276,6 +282,10 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                     // los controles no se mueven: sin grabaciones se ve apagado, no desaparece
                     if (!angosto || nb.recs.isNotEmpty()) IconButton({ audio.open = !audio.open }, mi, enabled = nb.recs.isNotEmpty()) { Icon(ArsIcons.Headphones, "Reproducir") }
                     IconButton({ finding = !finding }, mi) { Icon(ArsIcons.Search, "Buscar en la nota") }
+                    if (!angosto) {
+                        IconButton({ zoomWin = !zoomWin }, mi) { Icon(ArsIcons.ZoomBox, "Ventana de zoom", tint = if (zoomWin) Brand else LocalContentColor.current) }
+                        IconButton({ regla = !regla }, mi) { Icon(ArsIcons.Ruler, "Regla", tint = if (regla) Brand else LocalContentColor.current) }
+                    }
                     if (com.arsnova.fx.fxOn("timers")) TemporizadorEditor()
                     Box { TextButton({ zoomMenu = true }) { if (com.arsnova.fx.fxOn("nf_zoom")) com.arsnova.fx.NumeroFlow(zoom, MaterialTheme.typography.labelLarge, sufijo = " %") else Text("$zoom %", style = MaterialTheme.typography.labelLarge) }
                         DropdownMenu(zoomMenu, { zoomMenu = false }) {
@@ -303,6 +313,8 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                         DropdownMenuItem({ Text("Configurar doble toque del lápiz") }, { learning = true; menu = false },
                             leadingIcon = { Icon(ArsIcons.Edit, null) })
                         DropdownMenuItem({ Text("Ajustar a pantalla") }, { view.fit(); menu = false }, leadingIcon = { Icon(ArsIcons.Fit, null) })
+                        DropdownMenuItem({ Text(if (zoomWin) "Cerrar ventana de zoom" else "Ventana de zoom") }, { zoomWin = !zoomWin; menu = false }, leadingIcon = { Icon(ArsIcons.ZoomBox, null) })
+                        DropdownMenuItem({ Text(if (regla) "Quitar regla" else "Regla") }, { regla = !regla; menu = false }, leadingIcon = { Icon(ArsIcons.Ruler, null) })
                         DropdownMenuItem({ Text("Resumen y tarjetas (IA)") }, { menu = false; runAi() }, leadingIcon = { Icon(ArsIcons.Sparkle, null) })
                         DropdownMenuItem({ Text("Vista LaTeX") }, { menu = false; latexView = true }, leadingIcon = { Icon(ArsIcons.Sigma, null) })
                         DropdownMenuItem({ Text("Exportar PDF") }, { exportPdf(ctx, nb); menu = false }, leadingIcon = { Icon(ArsIcons.Export, null) })
@@ -319,6 +331,17 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
             AndroidView({ c -> android.widget.FrameLayout(c).apply {
                 (view.parent as? android.view.ViewGroup)?.removeView(view); addView(view)
                 wetView?.let { w -> (w.parent as? android.view.ViewGroup)?.removeView(w); w.isClickable = false; w.isFocusable = false; addView(w) } } }, Modifier.fillMaxSize())
+            if (zoomWin && !latexView) {
+                val alto = with(density) { (boxH * 0.28f).toDp() }
+                Pill(Modifier.align(Alignment.BottomEnd).padding(bottom = zoomInset + alto + 8.dp, end = 12.dp)) {
+                    IconButton({ view.zoomWindowResize(1.25f) }) { Text("–", style = MaterialTheme.typography.titleLarge) }
+                    IconButton({ view.zoomWindowResize(0.8f) }) { Icon(ArsIcons.Add, "Más aumento") }
+                    IconButton({ view.zoomWindowBack() }) { Icon(ArsIcons.Back, "Retroceder") }
+                    IconButton({ view.zoomWindowNext() }) { Icon(ArsIcons.Forward, "Avanzar") }
+                    IconButton({ view.zoomWindowNewLine() }) { Text("↵", style = MaterialTheme.typography.titleLarge) }
+                    IconButton({ zoomWin = false }) { Icon(ArsIcons.Close, "Cerrar la ventana de zoom") }
+                }
+            }
             if (pages) PageGrid(nb, pageIdx, { view.scrollToPage(it); pages = false }, { nb.pages.add(nb.pages.last().next()); view.pagesChanged(); view.scrollToPage(nb.pages.size - 1); dirty++; pages = false }) { pages = false }
             editing?.takeIf { it.first.kind == 2 }?.let { (item, isNew) ->
                 FormulaDialog(item.text, { editing = null }) { t -> lastFix?.takeIf { it.first == item.id && t.isNotBlank() && t.replace(" ", "") != it.third.replace(" ", "") }?.let { f ->
@@ -515,9 +538,9 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                 if (wheelAt != null) wheelPen = (if (slot.tool == Tool.PEN) active else lastPen).coerceIn(0, slots.size - 1) }
             wheelAt?.let { at ->
                 // «Todos los lápices»: el anillo ofrece cada tipo de lápiz y herramienta, esté o no en la barra
-                fun same(a: Slot, b: Slot) = a.tool == b.tool && (a.tool != Tool.PEN || a.style == b.style)
+                fun same(a: Slot, b: Slot) = a.tool == b.tool && (a.tool != Tool.PEN || Slots.base(a.style) == Slots.base(b.style))
                 val wp = slots.getOrNull(wheelPen)?.takeIf { it.tool == Tool.PEN }
-                val catalog = if (!wheelAll) slots else Slots.penOrder.map { st -> slots.firstOrNull { it.tool == Tool.PEN && it.style == st } ?: (wp?.copy(style = st) ?: Slots.fresh(Tool.PEN, st)) } +
+                val catalog = if (!wheelAll) slots else Slots.penOrder.map { st -> slots.firstOrNull { it.tool == Tool.PEN && Slots.base(it.style) == st } ?: (wp?.copy(style = st) ?: Slots.fresh(Tool.PEN, st)) } +
                     listOf(Tool.HIGHLIGHTER, Tool.ERASER, Tool.LASSO, Tool.TAPE, Tool.LASER).map { t -> slots.firstOrNull { it.tool == t } ?: Slots.fresh(t) }
                 key(wheelAll) { ToolWheel(at, catalog, if (textTool) -1 else if (!wheelAll) active else catalog.indexOfFirst { same(it, slot) }, swatches, canUndo, canRedo,
                     onSlot = { j -> textTool = false; showSettings = false
