@@ -8,8 +8,8 @@ import com.arsnova.data.Stroke
 /**
  * Página entera a documento LaTeX, sin internet.
  *
- * 1. La tinta se junta en grupos por cercanía (palabras de una línea, numerador/raya/denominador de una fracción),
- *    a la escala de la letra; un dibujo queda en su propio grupo aunque esté a la altura de un renglón.
+ * 1. La tinta se junta en grupos por renglón (palabras de una línea, numerador/raya/denominador de una fracción),
+ *    a la escala de la letra; los trazos muy grandes de un dibujo quedan aparte.
  * 2. Cada grupo pasa por el decisor ([Router]): el texto lo lee ML Kit ([Recognizer]) y las fórmulas [MathInk].
  *    Lo que no se parece claramente a nada, o la fórmula que el modelo lee sin ninguna seguridad, cuenta como dibujo.
  * 3. Los grupos se ordenan en renglones; una fórmula metida en un renglón de texto sale en línea (`$…$`), una fórmula
@@ -33,20 +33,31 @@ object PageLatex {
         return median(ink.filter { maxOf(it.bounds.width(), it.bounds.height()) >= 0.25f * md }.map { it.bounds.height() }).coerceAtLeast(8f)
     }
 
-    /** Grupos de trazos cercanos. Lado a lado se unen si se solapan en altura y el hueco es menor que ~1,6 letras;
-     *  uno encima de otro, solo si se solapan en ancho y casi se tocan (fracciones, raíces, puntos de la i). */
+    /** Grupos de trazos que se leen juntos: lo que va en el mismo renglón (hueco menor que ~1,5 letras) y, con una raya
+     *  de fracción, lo de encima y lo de debajo. Dos renglones seguidos no se juntan aunque se rocen, y los trazos muy
+     *  grandes (la curva de una gráfica, llaves, recuadros) quedan solos para que no junten media página. */
     fun groups(strokes: List<Stroke>): List<List<Stroke>> {
         val ink = strokes.filter { !it.hl && it.style != 11 && it.pts.size >= 6 }; if (ink.isEmpty()) return emptyList()
         val u = letter(ink); val par = IntArray(ink.size) { it }
         fun find(i: Int): Int { var x = i; while (par[x] != x) { par[x] = par[par[x]]; x = par[x] }; return x }
         val b = ink.map { it.bounds }
-        for (i in ink.indices) for (j in i + 1 until ink.size) {
-            val p = b[i]; val q = b[j]
-            val vOver = minOf(p.bottom, q.bottom) - maxOf(p.top, q.top); val hOver = minOf(p.right, q.right) - maxOf(p.left, q.left)
-            val hGap = -hOver; val vGap = -vOver
-            val side = vOver > 0.25f * minOf(p.height(), q.height(), u) && hGap < 1.6f * u
-            val stack = hOver > 0.3f * minOf(p.width(), q.width()).coerceAtLeast(1f) && vGap < 0.45f * u
-            if (side || stack) par[find(i)] = find(j)
+        val big = BooleanArray(ink.size) { b[it].height() > 6f * u || (b[it].width() > 10f * u && b[it].height() > 0.6f * u) }
+        // franja de renglón de cada trazo: al menos ~1 letra de alta, para que puntos, comas y signos se queden en su línea
+        val top = FloatArray(ink.size) { minOf(b[it].top, b[it].centerY() - 0.55f * u) }
+        val bottom = FloatArray(ink.size) { maxOf(b[it].bottom, b[it].centerY() + 0.55f * u) }
+        for (i in ink.indices) {
+            if (big[i]) continue
+            val p = b[i]; val bar = p.width() > 1.5f * u && p.height() < 0.45f * u
+            for (j in ink.indices) {
+                if (j == i || big[j]) continue
+                val q = b[j]
+                val gap = maxOf(q.left - p.right, p.left - q.right)
+                val over = minOf(bottom[i], bottom[j]) - maxOf(top[i], top[j])
+                val side = gap < 1.5f * u && over > 0.35f * minOf(bottom[i] - top[i], bottom[j] - top[j])
+                val fraction = bar && minOf(p.right, q.right) - maxOf(p.left, q.left) > 0.5f * minOf(p.width(), q.width()) &&
+                    kotlin.math.abs(p.centerY() - q.centerY()) < 1.7f * u
+                if (side || fraction) par[find(i)] = find(j)
+            }
         }
         return ink.indices.groupBy { find(it) }.values.map { ix -> ix.map { ink[it] } }
     }
