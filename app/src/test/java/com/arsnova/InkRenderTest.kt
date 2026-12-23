@@ -92,10 +92,10 @@ class InkRenderTest {
             c.drawText(nombre, 6f, y + 3f, rotulo)
             Ink.drawStroke(c, Stroke(i.toLong(), negro, ancho, false, out, style = estilo))
         }
-        val medio = 0.5f * 3f   // radio al 50 % en una tablet de densidad 1 px por unidad
+        val medio = 3f   // radio al 50 % (≈ 2 dp) en la tablet
         fila(0, "0,30 mm", 0.3f * mm, 0, medio); fila(1, "0,40 mm", 0.4f * mm, 0, medio); fila(2, "0,60 mm", 0.6f * mm, 0, medio)
         fila(3, "Guiones", 0.4f * mm, 13, medio); fila(4, "Puntos", 0.4f * mm, 15, medio)
-        fila(5, "Estab. 0 %", 0.4f * mm, 0, 0f); fila(6, "Estab. 50 %", 0.4f * mm, 0, 2.2f); fila(7, "Estab. 100 %", 0.4f * mm, 0, 4.5f)
+        fila(5, "Estab. 0 %", 0.4f * mm, 0, 0f); fila(6, "Estab. 50 %", 0.4f * mm, 0, medio); fila(7, "Estab. 100 %", 0.4f * mm, 0, 6f)
         File("build/shots").apply { mkdirs() }.let { File(it, "boligrafo.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 100, o) } }
     }
 

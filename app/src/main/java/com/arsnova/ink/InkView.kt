@@ -233,8 +233,8 @@ class InkView(context: Context) : View(context) {
     private var rotating = false; private var selA = 0f; private var rotA0 = 0f
     private var navLock = false
     private val est = Estabilizador()
-    /** Radio de la estabilización en unidades de hoja: hasta ~0,5 mm en pantalla al 100 %. */
-    private fun estR() = minOf(stabilize * dp(3f) / inkScale, 6f)
+    /** Radio de la estabilización en unidades de hoja: hasta ~0,65 mm en pantalla al 100 %. */
+    private fun estR() = minOf(stabilize * dp(4f) / inkScale, 7f)
     var onTextEdit: (Item, Boolean) -> Unit = { _, _ -> }
     private var selDx = 0f; private var selDy = 0f; private var lastX = 0f; private var lastY = 0f
     private var lfx = 0f; private var lfy = 0f; private var lspan = 0f
