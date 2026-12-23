@@ -52,6 +52,8 @@ class Stroke(
 
     @Transient var path: Path? = null
     @Transient var fillPath: Path? = null
+    /** Pasadas del lápiz de grafito (ver Nib.capasGrafito). */
+    @Transient var capas: Array<Path>? = null
     @Transient private var b: RectF? = null
     val bounds: RectF
         get() = b ?: RectF().also { r ->
@@ -68,21 +70,22 @@ class Stroke(
     fun offset(dx: Float, dy: Float) {
         var i = 0
         while (i < pts.size) { pts[i] += dx; pts[i + 1] += dy; i += 3 }
-        path?.offset(dx, dy); fillPath?.offset(dx, dy); b?.offset(dx, dy)
+        // la primera capa es el mismo objeto que path: no moverla dos veces
+        path?.offset(dx, dy); fillPath?.offset(dx, dy); capas?.forEach { if (it !== path) it.offset(dx, dy) }; b?.offset(dx, dy)
     }
 
     /** Gira el trazo alrededor de (cx, cy). */
     fun rotate(cx: Float, cy: Float, deg: Float) {
         val a = Math.toRadians(deg.toDouble()); val co = Math.cos(a).toFloat(); val si = Math.sin(a).toFloat(); var i = 0
         while (i + 1 < pts.size) { val dx = pts[i] - cx; val dy = pts[i + 1] - cy; pts[i] = cx + dx * co - dy * si; pts[i + 1] = cy + dx * si + dy * co; i += 3 }
-        path = null; fillPath = null; b = null
+        path = null; capas = null; fillPath = null; b = null
     }
 
     /** Escala el trazo (puntos y grosor) alrededor de (ox, oy). */
     fun scale(ox: Float, oy: Float, f: Float) {
         var i = 0
         while (i < pts.size) { pts[i] = ox + (pts[i] - ox) * f; pts[i + 1] = oy + (pts[i + 1] - oy) * f; i += 3 }
-        width *= f; path = null; fillPath = null; b = null
+        width *= f; path = null; capas = null; fillPath = null; b = null
     }
 }
 

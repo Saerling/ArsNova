@@ -135,6 +135,37 @@ object Nib {
         emit(path, buf, c)
     }
 
+    /** Presión a la que empieza cada pasada extra del grafito (la primera cubre todo el trazo). */
+    val GRAFITO_DESDE = floatArrayOf(0.30f, 0.50f, 0.72f)
+
+    /** Radio de un trazo de grafito de ancho [width] apretando [presion]. */
+    fun radioGrafito(width: Float, presion: Float) = width * pencil.scale * 0.5f * (pencil.base + pencil.gain * presion)
+
+    /** Tramos seguidos de [nodos] (x, y, radio) cuyo radio llega a [minimo]: donde se apretó al menos esa fuerza. */
+    fun tramos(nodos: FloatArray, minimo: Float): List<IntRange> {
+        val out = ArrayList<IntRange>(); val cnt = nodos.size / 3; var desde = -1
+        for (i in 0 until cnt) {
+            if (nodos[3 * i + 2] >= minimo) { if (desde < 0) desde = i }
+            else if (desde >= 0) { out.add(desde until i); desde = -1 }
+        }
+        if (desde >= 0) out.add(desde until cnt)
+        return out
+    }
+
+    /**
+     * Grafito: el trazo entero y, encima, solo los tramos donde se apretó más. Cada capa se pinta translúcida,
+     * así que la presión oscurece como con una mina de verdad (y también sirve al exportar a PDF).
+     */
+    fun capasGrafito(pts: FloatArray, n: Int, width: Float): Array<Path> {
+        val nd = nodes(pts, n, width, 2)
+        return Array(GRAFITO_DESDE.size + 1) { k ->
+            val path = Path()
+            if (k == 0) addRange(path, nd, 0, nd.size / 3 - 1, width, 2)
+            else for (t in tramos(nd, radioGrafito(width, GRAFITO_DESDE[k - 1]))) addRange(path, nd, t.first, t.last, width, 2)
+            path
+        }
+    }
+
     /** Contorno relleno del trazo para los lápices de ancho variable (0-4) y la caligrafía (7). */
     fun path(pts: FloatArray, n: Int, width: Float, style: Int): Path {
         val nd = nodes(pts, n, width, style); val path = Path()

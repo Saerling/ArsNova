@@ -102,4 +102,25 @@ class InkToolsTest {
         ev(v, MotionEvent.ACTION_UP, x, 315f, t0)
         assertEquals("tachado", 0, pg.strokes.size); v.undo(); assertEquals("un deshacer lo devuelve", 3, pg.strokes.size)
     }
+
+    @Test fun copiarCortarYPegarEntreHojas() { val (v, pg) = view(); pen(v)
+        drag(v, 400f, 200f, 620f, 260f)
+        v.tool = Tool.LASSO; drag(v, 500f, 230f, 500f, 230f, 1); assertTrue("un toque selecciona el trazo", v.hasSelection())
+        v.copySelection(); v.pasteClipboard(); assertEquals(2, pg.strokes.size); v.undo(); assertEquals(1, pg.strokes.size)
+        v.pasteClipboard(); v.cutSelection(); assertEquals("cortar quita solo lo pegado", 1, pg.strokes.size)
+        val otra = Page(2, Template.BLANK); v.pages = listOf(otra); v.pagesChanged()
+        v.pasteClipboard(); assertEquals("se pega en la otra hoja", 1, otra.strokes.size)
+        val b = otra.strokes[0].bounds; assertTrue("dentro de la hoja: $b", b.left >= -10f && b.top >= -10f && b.right <= 1414f && b.bottom <= 1882f)
+    }
+
+    @Test fun elGrafitoTieneCapasYSeMueveCompleto() { val (v, pg) = view(); pen(v); v.penStyle = 2
+        drag(v, 400f, 300f, 700f, 300f)
+        val s = pg.strokes[0]; com.arsnova.ink.Ink.drawStroke(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)), s)
+        val capas = s.capas!!; assertEquals(4, capas.size)
+        assertTrue("con presión 0,6 hay al menos una pasada extra", !capas[1].isEmpty)
+        val antes = android.graphics.RectF(); capas[1].computeBounds(antes, true)
+        s.offset(50f, 0f); val despues = android.graphics.RectF(); capas[1].computeBounds(despues, true)
+        assertEquals(antes.left + 50f, despues.left, 0.01f)
+        val base = android.graphics.RectF(); capas[0].computeBounds(base, true); assertTrue("la base también, una sola vez", kotlin.math.abs(base.left - s.pts[0]) < 12f)
+    }
 }

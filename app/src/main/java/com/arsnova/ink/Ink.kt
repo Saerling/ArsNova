@@ -50,8 +50,16 @@ object Ink {
 
     private val grain: BitmapShader by lazy {
         val n = 96; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ALPHA_8); val r = java.util.Random(7)
-        val px = ByteArray(n * n) { (150 + r.nextInt(106)).toByte() }; b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(px))
-        BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        // diente del papel: algunos puntos casi no toman grafito
+        val px = ByteArray(n * n) { (if (r.nextInt(100) < 14) 55 + r.nextInt(80) else 170 + r.nextInt(86)).toByte() }; b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(px))
+        BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(1.1f, 1.1f) }) }
+    }
+    /** Opacidad de cada pasada del grafito: suave .58, normal .71, firme .81, a fondo .89. */
+    private val pasadas = floatArrayOf(0.58f, 0.32f, 0.34f, 0.40f)
+    private fun drawGrafito(c: Canvas, capas: Array<Path>, color: Int) {
+        val a = color ushr 24; fill.shader = grain
+        for (k in capas.indices) { if (capas[k].isEmpty) continue; fill.color = (color and 0x00FFFFFF) or ((a * pasadas[k]).toInt() shl 24); c.drawPath(capas[k], fill) }
+        fill.shader = null
     }
     /** Cera: grano grueso e irregular, como un crayón sobre papel. */
     private val wax: BitmapShader by lazy {
@@ -111,12 +119,13 @@ object Ink {
 
     fun drawStroke(c: Canvas, s: Stroke, faded: Boolean = false) {
         val st = styleOf(s); val w = tiltWidth(s.width, st, s.tilt)
+        if (st == 2 && s.capas == null) s.capas = Nib.capasGrafito(s.pts, s.pts.size, w).also { s.path = it[0] }
         val path = s.path ?: buildPath(s.pts, s.pts.size, w, st).also { s.path = it }
         drawFill(c, s, faded)
         hidOf = s.hid; tapePatternOf = if (st == 11) tapeStyleOf(s) else 0
         val base = tiltColor(s.color, st, s.tilt)
         val col = if (faded) (base and 0x00FFFFFF) or (((base ushr 24) * 0.2f).toInt() shl 24) else base
-        draw(c, path, s.pts, s.pts.size, w, st, col)
+        if (st == 2) drawGrafito(c, s.capas!!, col) else draw(c, path, s.pts, s.pts.size, w, st, col)
     }
 
     /**
@@ -128,6 +137,7 @@ object Ink {
 
     fun drawLive(c: Canvas, pts: FloatArray, n: Int, width: Float, style: Int, color: Int, tapePattern: Int = 0, live: Live? = null) {
         hidOf = false; tapePatternOf = tapePattern
+        if (style == 2) { if (n >= 3) drawGrafito(c, Nib.capasGrafito(pts, n, width), color); return }
         val nib = !(style == 5 || style == 6 || style in 8..11 || style == 13)
         if (live == null || !nib || (color ushr 24) != 255 || n < 9) { draw(c, buildPath(pts, n, width, style), pts, n, width, style, color); return }
         if (n < live.rawN) live.reset(); live.rawN = n
@@ -135,7 +145,7 @@ object Ink {
         if (s < live.node) live.reset()
         if (s - live.node >= 16) { Nib.addRange(live.frozen, nd, live.node, s, width, style); live.node = s }
         live.tail.rewind(); Nib.addRange(live.tail, nd, live.node, last, width, style)
-        fill.color = color; fill.shader = if (style == 2) grain else if (style == 12) wax else null
+        fill.color = color; fill.shader = if (style == 12) wax else null
         if (live.node > 0) c.drawPath(live.frozen, fill)
         c.drawPath(live.tail, fill); fill.shader = null
     }
@@ -156,7 +166,8 @@ object Ink {
             11 -> { drawTape(c, path, width, color, hidOf); return }
             13 -> { flat.color = color; flat.strokeWidth = width; flat.pathEffect = DashPathEffect(floatArrayOf(width * 2.6f, width * 2.2f), 0f); c.drawPath(path, flat); flat.pathEffect = null; return }
         }
-        fill.color = color; fill.shader = if (style == 2) grain else if (style == 12) wax else null
+        if (style == 2) { if (n >= 3) drawGrafito(c, Nib.capasGrafito(pts, n, width), color); return }
+        fill.color = color; fill.shader = if (style == 12) wax else null
         c.drawPath(path, fill)
         fill.shader = null
     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +54,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var hasSel by remember { mutableStateOf(false) }
+    var hayCopia by remember { mutableStateOf(view.canPaste()) }
     var dirty by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val view = remember { InkView(ctx) }
@@ -208,7 +210,7 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
         view.onStylusButton = { code ->
             if (learning) { learned = code; prefs.edit().putInt("tapCode", code).apply(); learning = false } else onDoubleTap(); true
         }
-        view.pages = nb.pages; view.tool = tool; view.color = color
+        view.pages = nb.pages; view.nbId = nb.id; view.tool = tool; view.color = color
         view.desk = deskColor
         view.penWidth = if (slot.tool == Tool.PEN) slot.width else view.penWidth
         view.hlWidth = if (slot.tool == Tool.HIGHLIGHTER) slot.width else view.hlWidth
@@ -407,10 +409,15 @@ fun EditorScreen(repo: Repo, id: String, onBack: () -> Unit) {
                             "tapeClearAll" -> { nb.pages.forEach { pg -> pg.strokes.removeAll { it.style == 11 } }; view.refresh(); dirty++ } } },
                         onFav = { slots = slots + slot.copy(); Slots.save(prefs, slots); android.widget.Toast.makeText(ctx, "Guardado como favorito: está en la barra y en la rueda", android.widget.Toast.LENGTH_SHORT).show() }) { picker = -1 }
                 }
+                if (hayCopia && !hasSel && slot.tool == Tool.LASSO) Pill(Modifier.padding(bottom = 10.dp)) {
+                    TextButton(view::pasteClipboard) { Icon(ArsIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pegar") }
+                }
                 AnimatedVisibility(hasSel, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 520f), 0.85f),
                     exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f)) {
-                    Pill(Modifier.padding(bottom = 10.dp)) {
+                    Pill(Modifier.padding(bottom = 10.dp).horizontalScroll(rememberScrollState())) {
                         TextButton(view::duplicateSelection) { Icon(ArsIcons.Copy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Duplicar") }
+                        TextButton({ view.copySelection(); hayCopia = true; android.widget.Toast.makeText(ctx, "Copiado: ve a la hoja que quieras y toca Pegar con el lazo", android.widget.Toast.LENGTH_SHORT).show() }) { Text("Copiar") }
+                        TextButton({ view.cutSelection(); hayCopia = true }) { Text("Cortar") }
                         TextButton({ if (!view.beautifySelection(com.arsnova.ink.Embellecer.cargar(prefs))) android.widget.Toast.makeText(ctx, "Selecciona escritura a mano para embellecerla", android.widget.Toast.LENGTH_SHORT).show() }) {
                             Icon(ArsIcons.Sparkle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Embellecer") }
                         TextButton({ converting = true; scope.launch {

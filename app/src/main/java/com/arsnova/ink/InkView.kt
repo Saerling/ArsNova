@@ -229,6 +229,43 @@ class InkView(context: Context) : View(context) {
         sel.clear(); selIt.clear(); sel += ns; selIt += ni; selBounds.offset(36f, 36f)
         cacheDirty = true; invalidate(); notifyState(); onChange()
     }
+    /** Cuaderno abierto: las imágenes que se pegan desde otro cuaderno se copian con su nombre. */
+    var nbId = ""
+    fun canPaste() = clipS.isNotEmpty() || clipI.isNotEmpty()
+    /** Copia la selección al portapapeles de tinta (sirve entre hojas y entre cuadernos). */
+    fun copySelection() {
+        if (!hasSelection()) return
+        clipS.clear(); clipI.clear()
+        sel.forEach { clipS += it.copy(it.id, it.pts.copyOf()) }
+        selIt.forEach { clipI += clonar(it, it.id, it.file) }
+    }
+    fun cutSelection() { if (!hasSelection()) return; copySelection(); deleteSelection() }
+    private fun clonar(t: Item, id: Long, file: String?) = Item(id, t.kind, t.x, t.y, t.w, t.h, t.text, file, t.size, t.color, t.align, t.bold)
+    /** Pega en el centro de lo que se ve y lo deja seleccionado para acomodarlo. */
+    fun pasteClipboard() {
+        if (!canPaste() || pages.isEmpty()) return
+        activateAt(height / 2f); val p = page ?: return; clearSelection()
+        val box = RectF(); clipS.forEach { box.union(it.bounds) }; clipI.forEach { box.union(it.bounds()) }
+        val centro = toPage(width / 2f, height / 2f)
+        var dx = centro[0] - box.centerX(); var dy = centro[1] - box.centerY()
+        dx = dx.coerceIn(-box.left, maxOf(-box.left, Ink.PAGE_W - box.right)); dy = dy.coerceIn(-box.top, maxOf(-box.top, Ink.PAGE_H - box.bottom))
+        if (kotlin.math.abs(dx) < 24f && kotlin.math.abs(dy) < 24f) { dx += 36f; dy += 36f }
+        val ns = clipS.mapIndexed { i, s -> s.copy(System.nanoTime() + i, s.pts.copyOf()).also { it.offset(dx, dy) } }
+        val ni = clipI.mapIndexedNotNull { i, t ->
+            var file = t.file
+            val dir = Ink.bgDir
+            if (file != null && dir != null && nbId.isNotEmpty() && !file.startsWith("$nbId-")) {
+                val nuevo = "$nbId-img${System.currentTimeMillis()}$i.${file.substringAfterLast('.', "jpg")}"
+                if (runCatching { java.io.File(dir, file!!).copyTo(java.io.File(dir, nuevo)) }.isFailure) return@mapIndexedNotNull null
+                file = nuevo
+            }
+            clonar(t, System.nanoTime() + 1000 + i, file).also { it.offset(dx, dy) }
+        }
+        if (ns.isEmpty() && ni.isEmpty()) return
+        val op = Op.Paste(ns, ni); apply(op); push(op)
+        sel += ns; selIt += ni; selBounds.setEmpty(); ns.forEach { selBounds.union(it.bounds) }; ni.forEach { selBounds.union(it.bounds()) }
+        cacheDirty = true; invalidate(); notifyState(); onChange()
+    }
     fun hasSelection() = sel.isNotEmpty() || selIt.isNotEmpty()
 
     fun deleteSelection() {
@@ -1011,7 +1048,7 @@ class InkView(context: Context) : View(context) {
         mode = Mode.NONE; postInvalidateOnAnimation()
     }
 
-    companion object { private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4); const val DESK = 0xFFE9E5DC.toInt()
+    companion object { private val clipS = ArrayList<Stroke>(); private val clipI = ArrayList<Item>(); private val WET_STYLES = setOf(0, 1, 4, 5); private val SCRIBBLE_STYLES = setOf(0, 1, 4); const val DESK = 0xFFE9E5DC.toInt()
         /** MotionEvent.FLAG_CANCELED (API 33). */
         private const val FLAG_CANCELED = 0x20 }
 }
