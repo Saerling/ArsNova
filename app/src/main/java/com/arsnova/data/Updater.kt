@@ -18,6 +18,22 @@ object Updater {
         if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong()
     }
 
+    /** El instalador descargado (~50 MB) ya no sirve una vez instalado; los archivos compartidos de hace más de un día, tampoco. */
+    fun limpiar(ctx: Context) {
+        val dir = File(ctx.cacheDir, "exports")
+        val apk = File(dir, "ArsNova-update.apk")
+        if (apk.exists()) {
+            val v = ctx.packageManager.getPackageArchiveInfo(apk.path, 0)
+            val code = v?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() }
+            if (code == null || code <= current(ctx)) apk.delete()
+        }
+        val ayer = System.currentTimeMillis() - 24 * 3600_000L
+        dir.listFiles()?.filter { it.isFile && it.name != apk.name && it.lastModified() < ayer }?.forEach { it.delete() }
+    }
+
+    /** Se pregunta por versiones nuevas una vez por arranque, no cada vez que vuelves de una nota (ahorra datos y batería). */
+    @Volatile var yaMirado = false
+
     fun latest(): Rel? = runCatching {
         val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json"); c.connectTimeout = 10000

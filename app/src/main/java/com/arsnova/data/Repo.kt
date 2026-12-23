@@ -84,7 +84,7 @@ class Repo(private val ctx: Context) {
     fun saveAsync(nb: Notebook, thumb: Bitmap?) {
         nb.updated = System.currentTimeMillis()
         val snap = Notebook(nb.id, nb.title, nb.cover, nb.template, nb.updated,
-            nb.pages.mapTo(ArrayList()) { Page(it.id, it.template, ArrayList(it.strokes), it.bg, ArrayList(it.items), it.ocr, it.paper, it.spacing, it.lines, it.tex) }, ArrayList(nb.recs), nb.pattern, nb.folder)
+            nb.pages.mapTo(ArrayList()) { Page(it.id, it.template, ArrayList(it.strokes), it.bg, ArrayList(it.items), it.ocr, it.paper, it.spacing, it.lines, it.tex) }, ArrayList(nb.recs), nb.pattern, nb.folder, nb.origen)
         io.execute { try { write(snap, thumb) } catch (e: Throwable) { onSaveError?.invoke(e) } }
     }
 
@@ -111,17 +111,29 @@ class Repo(private val ctx: Context) {
     }
 
     /** Importa un PDF: cada página se rasteriza como fondo anotable. Llamar fuera del hilo UI. */
+    /** [primero]: el cuaderno a abrir. [repetidas]: notas que ya estaban tal cual y no se volvieron a copiar. */
+    class Importado(val primero: String, val frases: Int, val nuevas: Int, val repetidas: Int)
+
     /** Nota o copia de seguridad de StarNote (.note): un cuaderno nuevo por nota + frases reconocidas que quedan pendientes de revisar para entrenar. */
-    fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Triple<String, Int, Int> {
-        var primero: String? = null; var frases = 0; var n = 0
+    fun importStarNote(inp: java.io.InputStream, title: String, cover: Int): Importado {
+        var primero: String? = null; var frases = 0; var n = 0; var repetidas = 0
         StarNote.cadaNota(inp, title) { r -> r.nb.cover = cover
+            // la misma nota, sin cambios, ya está en la biblioteca: no se duplica (en la papelera no cuenta)
+            val ya = list().firstOrNull { it.origen == r.nb.origen && it.folder != TRASH }
+            if (ya != null) { r.pdfs.values.forEach { it.delete() }; repetidas++; if (primero == null) primero = ya.id; return@cadaNota }
             r.imagenes.forEach { (f, b) -> File(dir, f).writeBytes(b) }
             fondosPdf(r)
             // si aún no calibraste el lápiz, se calibra con tu presión real en StarNote (se puede quitar en Ajustes › Lápiz)
             val pr = ctx.getSharedPreferences("ars", 0); if (!pr.contains("pHi")) r.presion?.let { (lo, hi) -> pr.edit().putFloat("pLo", lo).putFloat("pHi", hi).apply() }
             write(r.nb, com.arsnova.ink.Ink.render(r.nb.pages[0], 0.25f)); Muestras.addPendientes(ctx, r.pendientes)
             primero = primero ?: r.nb.id; frases += r.pendientes.size; n++ }
-        return Triple(primero!!, frases, n)
+        return Importado(primero!!, frases, n, repetidas)
+    }
+
+    /** Fondo de una página de PDF: WebP ocupa unas cuatro veces menos que el JPEG que se guardaba antes, con la misma nitidez a la vista. */
+    private fun guardarFondo(b: Bitmap, f: File) = f.outputStream().use {
+        @Suppress("DEPRECATION")
+        b.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 85, it)
     }
 
     /** Páginas de StarNote hechas sobre un PDF: se rasteriza cada página usada como fondo, igual que importPdf. */
@@ -134,7 +146,7 @@ class Repo(private val ctx: Context) {
                             val w = 2106; val h = (w * f.h / f.w).toInt().coerceIn(1, 6000)
                             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.WHITE)
                             pg.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            File(dir, f.bg).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle() } } } } }
+                            guardarFondo(b, File(dir, f.bg)); b.recycle() } } } } }
             } catch (_: Exception) { } finally { tmp.delete() }
         }
         // si un fondo no se pudo hacer, la página queda en blanco en vez de apuntar a un archivo que no existe
@@ -150,8 +162,8 @@ class Repo(private val ctx: Context) {
                     val w = 2106; val h = (w.toFloat() * pg.height / pg.width).toInt().coerceIn(1, 6000)
                     val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.WHITE)
                     pg.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val name = "$id-$i.jpg"
-                    File(dir, name).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; b.recycle()
+                    val name = "$id-$i.webp"
+                    guardarFondo(b, File(dir, name)); b.recycle()
                     pages += Page(System.nanoTime(), Template.BLANK, bg = name)
                 }
             }
@@ -162,7 +174,7 @@ class Repo(private val ctx: Context) {
     }
 
     private fun meta(nb: Notebook) = NotebookMeta(nb.id, nb.title, nb.cover, nb.updated, nb.pages.size,
-        nb.pages.joinToString(" ") { p -> p.ocr + " " + p.items.joinToString(" ") { it.text } + " " + p.tex }.take(6000), nb.pattern, nb.folder)
+        nb.pages.joinToString(" ") { p -> p.ocr + " " + p.items.joinToString(" ") { it.text } + " " + p.tex }.take(6000), nb.pattern, nb.folder, nb.origen)
 
     /**
      * Guardado atómico: se escribe a un temporal, se fuerza a disco (fsync) y solo entonces sustituye al archivo

@@ -26,12 +26,14 @@ class MainActivity : ComponentActivity() {
         com.arsnova.ink.Latex.init(this)
         com.arsnova.ui.Look.load(getSharedPreferences("ars", MODE_PRIVATE))
         com.arsnova.ink.Fluidez.on = getSharedPreferences("ars", MODE_PRIVATE).getBoolean("fluidez", false)
+        limpiarUnaVez()
         setContent {
             val prefs = remember { getSharedPreferences("ars", MODE_PRIVATE) }
             var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
             ArsTheme(theme) { androidx.compose.foundation.layout.Box {
                 var open by rememberSaveable { mutableStateOf<String?>(null) }
                 var settings by rememberSaveable { mutableStateOf(false) }
+                var portada by rememberSaveable { mutableStateOf(true) } // solo al abrir la app
                 val screen = when { settings -> "s"; open == null -> "l"; else -> "e:$open" }
                 // cada pantalla crece desde donde se tocó y vuelve a ese punto al salir (con resorte)
                 androidx.compose.animation.AnimatedContent(screen, transitionSpec = {
@@ -44,18 +46,34 @@ class MainActivity : ComponentActivity() {
                 }, label = "screen") { sc ->
                     when {
                         sc == "s" -> { BackHandler { settings = false }; com.arsnova.ui.SettingsScreen(theme, { theme = it; prefs.edit().putInt("theme", it).apply() }) { settings = false } }
-                        sc == "l" -> com.arsnova.ui.Inicio(repo, { settings = true }) { open = it }
+                        sc == "l" -> com.arsnova.ui.Inicio(repo, { portada = false; settings = true }, portada, { portada = false }) { portada = false; open = it }
                         else -> { BackHandler { open = null }; EditorScreen(repo, sc.substring(2)) { open = null } }
                     }
                 }
                 com.arsnova.ui.FxCapasArsNova()
-                // Apertura de puntos: solo al abrir la app (no al girar) y nunca con las animaciones del sistema quitadas.
-                var apertura by rememberSaveable { mutableStateOf(android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f) }
-                if (apertura) {
-                    val tipo = remember { runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, R.font.geist) }.getOrNull() }
-                    com.arsnova.ui.AperturaPuntos(com.arsnova.ui.PuntosIcono, "ArsNova", tipo = tipo, fondo = androidx.compose.ui.graphics.Color.Black) { apertura = false }
-                }
             } }
         }
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // al salir de la app se sueltan las imágenes de fondo y el modelo del asistente; se vuelven a cargar solos al usarlos
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            com.arsnova.ink.Ink.soltarMemoria()
+            com.arsnova.data.LocalAi.soltar()
+        }
+    }
+
+    /** Una vez por proceso y en segundo plano: borrar lo que sobró de importar o actualizar. */
+    private fun limpiarUnaVez() {
+        if (limpio) return
+        limpio = true
+        val app = applicationContext
+        Thread {
+            com.arsnova.data.StarNote.limpiarTemporales(app.cacheDir)
+            com.arsnova.data.Updater.limpiar(app)
+        }.apply { priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private companion object { var limpio = false }
 }

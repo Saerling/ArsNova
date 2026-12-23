@@ -97,7 +97,7 @@ fun HorizontalDivider(modifier: Modifier = Modifier, color: Color = Ars.Line) =
 
 @Composable
 fun DropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
-    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = squircle(24), containerColor = Ars.Sheet,
+    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = squircle(20), containerColor = Ars.Sheet,
         tonalElevation = 0.dp, shadowElevation = 14.dp, border = BorderStroke(1.dp, Ars.GlassBorder), content = content)
 
 /** Diálogo como hoja de Mochy: tarjeta de esquinas continuas que entra con un leve aumento, acciones en píldora. */
@@ -107,7 +107,7 @@ fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> U
     androidx.compose.ui.window.Dialog(onDismissRequest) {
         val a = remember { androidx.compose.animation.core.Animatable(0f) }
         androidx.compose.runtime.LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f)) }
-        androidx.compose.material3.Surface(modifier.alpha(a.value.coerceIn(0f, 1f)).scale(0.92f + 0.08f * a.value), shape = squircle(32), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
+        androidx.compose.material3.Surface(modifier.alpha(a.value.coerceIn(0f, 1f)).scale(0.92f + 0.08f * a.value), shape = squircle(28), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
             androidx.compose.foundation.layout.Column(Modifier.estiloDialogoFx().padding(start = 24.dp, end = 16.dp, top = 24.dp, bottom = 12.dp)) {
                 if (title != null) CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleLarge, LocalContentColor provides Ars.Text) { title() }
                 if (text != null) Box(Modifier.padding(top = if (title != null) 12.dp else 0.dp).weight(1f, fill = false)) {
@@ -121,7 +121,7 @@ fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> U
 @Composable
 fun DropdownMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null, enabled: Boolean = true) {
-    Row(modifier.padding(horizontal = 8.dp).clip(squircle(16)).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f).defaultMinSize(minWidth = 190.dp, minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 11.dp),
+    Row(modifier.padding(horizontal = 8.dp).clip(squircle(12)).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f).defaultMinSize(minWidth = 190.dp, minHeight = 48.dp).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (leadingIcon != null) { Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { leadingIcon() }; androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp)) }
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) { Box(Modifier.weight(1f, fill = trailingIcon != null)) { text() } }

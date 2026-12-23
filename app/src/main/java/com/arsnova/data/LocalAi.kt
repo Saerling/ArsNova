@@ -30,6 +30,9 @@ object LocalAi {
 
     fun delete(ctx: Context) { llm?.close(); llm = null; file(ctx).delete() }
 
+    /** Saca el modelo de la memoria (cientos de MB) sin borrarlo. Si está contestando ahora mismo, espera a que acabe. */
+    fun soltar() { if (llm != null) Thread { synchronized(this) { llm?.close(); llm = null } }.start() }
+
     @Synchronized fun generate(ctx: Context, prompt: String): String {
         val m = llm ?: LlmInference.createFromOptions(ctx, LlmInference.LlmInferenceOptions.builder()
             .setModelPath(file(ctx).path).setMaxTokens(1280).build()).also { llm = it }

@@ -150,14 +150,7 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onBack: () -> Unit) {
                         android.widget.Toast.makeText(ctx, if (ok) "Copia guardada" else "No se pudo guardar la copia", android.widget.Toast.LENGTH_SHORT).show() } } }
                 val open = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) { busy = "Restaurando…"; scope.launch {
-                        // copia de ArsNova (trae index.json) o copia/nota de StarNote (.note): se distingue por el contenido, no por la extensión
-                        val msg = runCatching { withContext(Dispatchers.IO) {
-                            val ars = ctx.contentResolver.openInputStream(uri)!!.use { i -> java.util.zip.ZipInputStream(i).use { z -> generateSequence { z.nextEntry }.any { java.io.File(it.name).name == "index.json" } } }
-                            if (ars) { ctx.contentResolver.openInputStream(uri)!!.use { repo.importZip(it) }; "Copia restaurada" }
-                            else { val n = ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, "StarNote", CoverColors[0]) }.third
-                                "Importadas $n notas de StarNote" } } }
-                            .getOrElse { android.util.Log.e("ArsNova", "restaurar", it)
-                                "No se pudo restaurar: ${it.javaClass.simpleName}${it.message?.let { m -> " · $m" } ?: ""}" }; busy = null
+                        val msg = restaurarCopia(ctx, repo, uri); busy = null
                         android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } } }
                 ListItem({ Text("Exportar todo") }, leadingContent = { Icono(ArsIcons.Export) }, supportingContent = { Text(busy ?: "Guarda todos tus cuadernos en un archivo .zip (tus notas solo viven en esta tablet)") },
                     modifier = Modifier.clickable(enabled = busy == null) { save.launch("ArsNova-copia.zip") })
@@ -220,7 +213,7 @@ fun UpdateDialog(r: Updater.Rel, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(220)) }
     androidx.compose.ui.window.Dialog({ if (prog == null) onDismiss() }) {
         Column(Modifier.graphicsLayer { val k = 1.12f - 0.12f * appear.value; scaleX = k; scaleY = k; alpha = appear.value }
-            .width(280.dp).clip(RoundedCornerShape(32.dp)).background(Ars.Sheet)) {
+            .width(280.dp).clip(RoundedCornerShape(28.dp)).background(Ars.Sheet)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Nueva versión disponible", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), textAlign = TextAlign.Center)
                 Text("ArsNova ${r.tag}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Ars.Muted, textAlign = TextAlign.Center)
@@ -244,3 +237,12 @@ fun UpdateDialog(r: Updater.Rel, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** Copia de ArsNova (trae index.json) o copia/nota de StarNote (.note): se distingue por el contenido, no por la extensión. Devuelve qué contar. */
+internal suspend fun restaurarCopia(ctx: android.content.Context, repo: com.arsnova.data.Repo, uri: android.net.Uri): String = runCatching { withContext(Dispatchers.IO) {
+    val ars = ctx.contentResolver.openInputStream(uri)!!.use { i -> java.util.zip.ZipInputStream(i).use { z -> generateSequence { z.nextEntry }.any { java.io.File(it.name).name == "index.json" } } }
+    if (ars) { ctx.contentResolver.openInputStream(uri)!!.use { repo.importZip(it) }; "Copia restaurada" }
+    else { val r = ctx.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, "StarNote", CoverColors[0]) }
+        "Importadas ${r.nuevas} notas de StarNote" + if (r.repetidas > 0) " · ${r.repetidas} ya estaban" else "" } } }
+    .getOrElse { android.util.Log.e("ArsNova", "restaurar", it)
+        "No se pudo restaurar: ${it.javaClass.simpleName}${it.message?.let { m -> " · $m" } ?: ""}" }

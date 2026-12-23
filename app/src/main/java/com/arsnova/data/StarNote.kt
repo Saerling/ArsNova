@@ -71,6 +71,18 @@ object StarNote {
 
     private val IGNORADOS = setOf(23, 33, 406657105)
 
+    /**
+     * Borra las copias temporales que una importación dejó a medias (si Android cerraba la app mientras importaba,
+     * el `finally` no llegaba a correr y esas copias, tan grandes como la nota, se quedaban ocupando sitio).
+     * Solo toca archivos «starnote*» de la carpeta temporal: los cuadernos no viven ahí.
+     */
+    fun limpiarTemporales(dir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir") ?: return)): Long {
+        var liberado = 0L
+        dir.listFiles()?.filter { it.isFile && it.name.startsWith("starnote") && (it.name.endsWith(".zip") || it.name.endsWith(".note") || it.name.endsWith(".pdf")) }
+            ?.forEach { val n = it.length(); if (it.delete()) liberado += n }
+        return liberado
+    }
+
     /** Lee todas las notas de una copia (normalmente una; las envueltas pueden traer varias). */
     /**
      * Una nota suelta o una copia de seguridad completa de StarNote: varias notas en carpetas (una por id de documento)
@@ -112,7 +124,7 @@ object StarNote {
         val virt = HashMap<String, List<F>>(); val pdfs = HashMap<String, java.io.File>()
         var info: ByteArray? = null; val shapes = HashMap<String, MutableList<ByteArray>>(); val pts = HashMap<String, HashMap<String, FloatArray>>()
         val plantillas = HashMap<String, String>(); var fts: ByteArray? = null; val recursos = HashMap<String, ByteArray>()
-        ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
+        try { ZipInputStream(inp).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory) continue
             val parts = e.name.split('/'); val rel = parts.drop(1)   // la primera carpeta es el id del documento
             if (solo != null && parts[0] != solo && !e.name.endsWith(".note", true)) continue
             when {
@@ -127,8 +139,8 @@ object StarNote {
                 rel.size == 3 && rel[0] == "resource" && rel[1] == "data" -> recursos[rel[2]] = bytes(z, e)
                 rel.size == 3 && rel[0] == "resource" && rel[1] == "content" && rel[2].endsWith(".pdf", true) -> pdfs[rel[2]] = java.io.File.createTempFile("starnote", ".pdf").also { f -> f.outputStream().use { z.copyTo(it) } }
                 rel.size == 4 && rel[0] == "virtual" && rel[1] == "page" -> runCatching { for (m in pb(bytes(z, e))) { val d = pb(m.b ?: continue); d.campo(1)?.s?.let { virt[it] = d } } }
-            } } }
-        val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: return null
+            } } } } catch (e: Throwable) { pdfs.values.forEach { it.delete() }; throw e }
+        val ni = info?.let { pb(it).campo(1)?.b?.let(::pb) } ?: run { pdfs.values.forEach { it.delete() }; return null }
         val name = ni.campo(6)?.s?.takeIf { it.isNotBlank() } ?: titulo ?: "StarNote"
         val js = runCatching { Json.parseToJsonElement(ni.campo(12)!!.s).jsonObject }.getOrNull()
         val defW = js?.get("defaultPageRect")?.jsonObject?.get("right")?.jsonPrimitive?.floatOrNull?.takeIf { it > 1 } ?: 2100f
@@ -141,6 +153,9 @@ object StarNote {
             ?.takeIf { it.isNotEmpty() } ?: shapes.keys.sorted()
         val textos = fts?.let { leerFts(it) } ?: emptyMap()
         val pendientes = ArrayList<Pendiente>(); val pages = ArrayList<Page>(); val imagenes = HashMap<String, ByteArray>()
+        // huella: mismo documento con los mismos trazos (identificador y fecha de cambio) → ya está importado
+        val huella = java.security.MessageDigest.getInstance("SHA-1"); fun marcar(s: String) = huella.update(s.toByteArray())
+        marcar(name); orden.forEach { marcar(it); virt[it]?.campo(10)?.s?.let(::marcar); virt[it]?.campo(11)?.s?.let(::marcar) }
         for (pid in orden) {
             val pi = js?.get("pageInfoMap")?.jsonObject?.get(pid)?.jsonObject
             // tamaño: el de la página; si viene en 0 (pasa en páginas de PDF), la caja de virtual/page; si no, el del documento
@@ -158,10 +173,11 @@ object StarNote {
                 val t = Trazo(id, d.campo(3)?.v ?: 0, (d.campo(4)?.v ?: -16777216L).toInt(), d.campo(5)?.f ?: 4f, (d.campo(12)?.v ?: 2).toInt(), d.campo(2)?.v ?: 0,
                     d.campo(20)?.s, mat, d.campo(14)?.s, d.campo(7)?.s)
                 if ((tr[id]?.mod ?: Long.MIN_VALUE) <= t.mod) tr[id] = t }
+            for (t in tr.values.sortedBy { it.id }) marcar("${t.id}:${t.mod};")
             val pp = pts[pid].orEmpty(); val page = Page(System.nanoTime() + pages.size, Template.BLANK)
             if (vp?.campo(9)?.s == "import_pdf") { val f = vp.campo(10)?.s?.substringAfterLast('/')
                 val idx = runCatching { Json.parseToJsonElement(vp.campo(11)!!.s).jsonObject["pageIndex"]!!.jsonPrimitive.int }.getOrNull()
-                if (f != null && idx != null && f in pdfs) { page.bg = "$nbId-sn${pages.size}.jpg"; fondos += FondoPdf(page.bg!!, f, idx, W, H) } }
+                if (f != null && idx != null && f in pdfs) { page.bg = "$nbId-sn${pages.size}.webp"; fondos += FondoPdf(page.bg!!, f, idx, W, H) } }
             for (t in tr.values.sortedBy { it.creado }) {
                 if (t.tipo in IGNORADOS) continue
                 fun pagina(src: FloatArray) = FloatArray(src.size).also { p -> for (i in src.indices step 3) { p[i] = src[i] * k + ox; p[i + 1] = src[i + 1] * k + oy; p[i + 2] = src[i + 2] } }
@@ -187,7 +203,8 @@ object StarNote {
         if (pages.isEmpty()) pages += Page(System.nanoTime(), Template.BLANK)
         val usados = fondos.mapTo(HashSet()) { it.pdf }
         pdfs.filterKeys { it !in usados }.values.forEach { it.delete() }
-        return Resultado(Notebook(nbId, name, 0, Template.BLANK, System.currentTimeMillis(), pages), pendientes, imagenes, pdfs.filterKeys { it in usados }, fondos)
+        val origen = "starnote:" + huella.digest().joinToString("") { "%02x".format(it) }
+        return Resultado(Notebook(nbId, name, 0, Template.BLANK, System.currentTimeMillis(), pages, origen = origen), pendientes, imagenes, pdfs.filterKeys { it in usados }, fondos)
     }
 
     private fun aplicarPlantilla(page: Page, json: String, k: Float) = runCatching {

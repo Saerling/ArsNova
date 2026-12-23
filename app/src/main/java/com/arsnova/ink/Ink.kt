@@ -41,6 +41,8 @@ object Ink {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val dst = RectF()
+    /** Suelta las imágenes de fondo guardadas en memoria (se releen del disco al volver). */
+    fun soltarMemoria() = bgCache.evictAll()
     fun bg(name: String): Bitmap? = bgCache.get(name) ?: decode(name)?.also { bgCache.put(name, it) }
     /** Si no hay memoria para la imagen entera se suelta la caché y, si aún no cabe, se abre a la mitad de resolución en vez de cerrar la app. */
     private fun decode(name: String): Bitmap? { val f = java.io.File(bgDir, name).path

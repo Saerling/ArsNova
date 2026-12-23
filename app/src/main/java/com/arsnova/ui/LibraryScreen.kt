@@ -42,13 +42,29 @@ import com.arsnova.ui.mochy.revealOnAppear
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+/** Lo que la pantalla principal le pide a la biblioteca: la barra y los iconos de arriba viven fuera de ella. */
+class DeInicio(val buscando: Boolean, val onBuscando: (Boolean) -> Unit, val pedido: Int, val atendido: () -> Unit)
+const val PEDIR_NOTA = 1
+const val PEDIR_IMPORTAR = 2
+
+/** Iconos de arriba: nueva nota, importar y ajustes. */
 @Composable
-fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = null, onOpen: (String) -> Unit) {
+fun AccionesArriba(tinta: Color, onNueva: () -> Unit, onImportar: () -> Unit, onAjustes: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onNueva) { Icon(ArsIcons.Add, "Nueva nota", Modifier.size(24.dp), tint = tinta) }
+        IconButton(onImportar) { Icon(ArsIcons.FileDown, "Importar", Modifier.size(24.dp), tint = tinta) }
+        IconButton(onAjustes) { Icon(ArsIcons.Settings, "Ajustes", Modifier.size(24.dp), tint = tinta) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LibraryScreen(repo: Repo, onSettings: () -> Unit, inicio: DeInicio? = null, onOpen: (String) -> Unit) {
     val ctx0 = androidx.compose.ui.platform.LocalContext.current
     var upd by remember { mutableStateOf<com.arsnova.data.Updater.Rel?>(null) }
     LaunchedEffect(Unit) {
-        if (ctx0.getSharedPreferences("ars", 0).getBoolean("autoUpdate", true)) {
+        if (!com.arsnova.data.Updater.yaMirado && ctx0.getSharedPreferences("ars", 0).getBoolean("autoUpdate", true)) {
+            com.arsnova.data.Updater.yaMirado = true
             val r = withContext(Dispatchers.IO) { com.arsnova.data.Updater.latest() }
             if (r != null && r.code > com.arsnova.data.Updater.current(ctx0)) upd = r
         }
@@ -64,7 +80,11 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = 
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<NotebookMeta?>(null) }
     var renaming by remember { mutableStateOf<NotebookMeta?>(null) }
-    var buscando by rememberSaveable { mutableStateOf(false) }
+    var buscandoSolo by rememberSaveable { mutableStateOf(false) }
+    val buscando = inicio?.buscando ?: buscandoSolo
+    fun buscar(v: Boolean) { if (inicio != null) inicio.onBuscando(v) else buscandoSolo = v }
+    var panelImportar by remember { mutableStateOf(false) }
+    var revisando by remember { mutableStateOf(false) }
     var q by rememberSaveable { mutableStateOf("") }
     val seen = com.arsnova.ui.mochy.rememberRevealSeenState()
     val fp = remember { ctx0.getSharedPreferences("ars", 0) }
@@ -81,52 +101,80 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = 
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val app = ctx.applicationContext
         if (uris.isNotEmpty()) Fondo.lanzar("Importando…") {
-            var last: String? = null; var ok = 0; var frases = 0; var fallos = 0
+            var last: String? = null; var ok = 0; var frases = 0; var fallos = 0; var ya = 0
             for (uri in uris) { val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Nota"
                 val id = runCatching { withContext(Dispatchers.IO) {
                     val head = app.contentResolver.openInputStream(uri)!!.use { ByteArray(4).also { b -> it.read(b) } }
-                    if (com.arsnova.data.StarNote.esNote(head)) app.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.second; ok += it.third - 1; it.first }
+                    if (com.arsnova.data.StarNote.esNote(head)) app.contentResolver.openInputStream(uri)!!.use { repo.importStarNote(it, name, CoverColors[ok % CoverColors.size]) }.let { frases += it.frases; ya += it.repetidas; ok += it.nuevas - 1; it.primero }
                     else repo.importPdf(uri, name, CoverColors[2]) } }.getOrNull()
                 if (id != null) { ok++; last = id } else fallos++ }
             Fondo.hechos++
             if (uris.size == 1 && last != null && frases == 0 && visible[0]) onOpen(last!!)
-            else android.widget.Toast.makeText(app, buildString { append("Importados: $ok"); if (fallos > 0) append(" · no se pudieron abrir: $fallos")
+            else android.widget.Toast.makeText(app, buildString { append("Importados: $ok"); if (ya > 0) append(" · ya estaban: $ya"); if (fallos > 0) append(" · no se pudieron abrir: $fallos")
                 if (frases > 0) append(" · $frases frases para revisar en Entrenar › Texto") }, android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+
+    val scope = rememberCoroutineScope()
+    val restaurar = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val app = ctx.applicationContext
+        if (uri != null) Fondo.lanzar("Restaurando…") { val msg = restaurarCopia(app, repo, uri); Fondo.hechos++
+            android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(inicio?.pedido) {
+        when (inicio?.pedido) { PEDIR_NOTA -> { creating = true; inicio.atendido() }; PEDIR_IMPORTAR -> { panelImportar = true; inicio.atendido() } }
     }
 
     val v = androidx.compose.ui.platform.LocalView.current
     val gs = rememberLazyGridState()
     val plegado by remember { derivedStateOf { gs.firstVisibleItemIndex > 0 } }
     val shown = items.filter { (if (folder.isEmpty()) it.folder != Repo.TRASH else it.folder == folder) && (q.isBlank() || it.title.contains(q, true) || it.text.contains(q, true)) }
-    fun cerrarBusqueda() { buscando = false; q = "" }
+    fun cerrarBusqueda() { buscar(false); q = "" }
+    // la búsqueda se puede cerrar desde fuera (cambiar de pestaña): lo escrito no debe seguir filtrando
+    LaunchedEffect(buscando) { if (!buscando) q = "" }
     androidx.activity.compose.BackHandler(buscando) { cerrarBusqueda() }
 
     Ambient { Box(Modifier.fillMaxSize().statusBarsPadding()) {
         LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().imePadding(), state = gs, contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 220.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             item(key = "titulo", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(start = 4.dp, top = 20.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("Notas", style = MaterialTheme.typography.displayLarge)
-                        Box(Modifier.padding(start = 6.dp, bottom = 14.dp).size(8.dp).clip(CircleShape).background(Ars.Accent))
-                    }
-                    Text(items.count { it.folder != Repo.TRASH }.let { if (it == 1) "1 cuaderno" else "$it cuadernos" }, color = Ars.Muted, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.padding(start = 4.dp, top = 68.dp), verticalAlignment = Alignment.Bottom) {
+                    Text("Tus cuadernos", Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineLarge)
+                    Text("${items.count { it.folder != Repo.TRASH }}", Modifier.padding(start = 8.dp).alignByBaseline(), color = Ars.Muted, fontFamily = Serif, fontSize = 18.sp)
                 }
             }
             item(key = "carpetas", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf("") + folders).forEach { f -> Chip(f.ifEmpty { "Todas" }, f == folder) { v.tacto(Tacto.ELEGIR); folder = f } }
-                    if (items.any { it.folder == Repo.TRASH }) { val on = folder == Repo.TRASH
-                        Chip("Papelera · ${items.count { it.folder == Repo.TRASH }}", on, ArsIcons.Trash) { v.tacto(Tacto.ELEGIR); folder = if (on) "" else Repo.TRASH } }
-                    Chip("Carpeta", false, ArsIcons.Add) { newFolder = true }
+                Column {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("") + folders).forEach { f -> Chip(f.ifEmpty { "Todas" }, f == folder) { v.tacto(Tacto.ELEGIR); folder = f } }
+                        if (items.any { it.folder == Repo.TRASH }) { val on = folder == Repo.TRASH
+                            Chip("Papelera · ${items.count { it.folder == Repo.TRASH }}", on, ArsIcons.Trash) { v.tacto(Tacto.ELEGIR); folder = if (on) "" else Repo.TRASH } }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip("Nueva nota", true, alto = 40) { Origen.x = 0.2f; Origen.y = 0.3f; creating = true }
+                        Chip("Nueva carpeta", false, alto = 40) { newFolder = true }
+                        Chip("Importar PDF o StarNote", false, alto = 40) { panelImportar = true }
+                    }
+                }
+            }
+            // lo que venías haciendo, a un toque
+            val ultimo = items.firstOrNull { it.id == fp.getString("ultimo", null) && it.folder != Repo.TRASH }
+            if (ultimo != null && folder != Repo.TRASH && q.isBlank()) item(key = "seguir", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth().clip(squircle(12)).bounceClick(scale = 0.98f) { Origen.x = 0.5f; Origen.y = 0.35f; onOpen(ultimo.id) }.defaultMinSize(minHeight = 48.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Seguir con la última", style = MaterialTheme.typography.bodyLarge)
+                        Text(ultimo.title, style = MaterialTheme.typography.bodySmall, color = Ars.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Text("Abrir", color = Ars.Muted, style = MaterialTheme.typography.bodyMedium)
+                    Icon(ArsIcons.Forward, null, Modifier.padding(start = 4.dp).size(18.dp), tint = Ars.Muted)
                 }
             }
             if (items.none { it.folder != Repo.TRASH } && folder != Repo.TRASH) item(key = "vacio", span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().padding(top = 64.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                     Box(Modifier.size(72.dp).clip(CircleShape).background(Ars.Card), contentAlignment = Alignment.Center) { Icon(ArsIcons.Pen, null, Modifier.size(30.dp), tint = Ars.Muted) }
                     Text("Tu primera nota te espera", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 18.dp))
-                    Text("Toca «Nueva nota» para empezar a escribir.", color = Ars.Muted, modifier = Modifier.padding(top = 4.dp))
+                    Text("Toca «Nueva nota» para empezar a escribir.", color = Ars.Muted, fontFamily = Serif, fontSize = 18.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             items(shown, key = { it.id }) { m ->
@@ -142,12 +190,13 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = 
             }
         }
 
-        // el título grande se pliega en una píldora de vidrio al bajar; Ajustes no se mueve de su sitio
-        androidx.compose.animation.AnimatedVisibility(plegado, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp),
+        // el título grande se pliega en una píldora de vidrio al bajar; los iconos de arriba no se mueven de su sitio
+        androidx.compose.animation.AnimatedVisibility(plegado, Modifier.align(Alignment.TopStart).padding(start = if (inicio != null) 62.dp else 16.dp, top = 14.dp),
             enter = fadeIn() + scaleIn(initialScale = 0.85f), exit = fadeOut() + scaleOut(targetScale = 0.85f)) {
-            Pill { Text("Notas", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge) }
+            Pill { Text("Tus cuadernos", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp)) }
         }
-        Esfera(ArsIcons.Settings, "Ajustes", Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp)) { Origen.x = 0.95f; Origen.y = 0.08f; onSettings() }
+        if (inicio == null) AccionesArriba(Ars.Text, { Origen.x = 0.9f; Origen.y = 0.08f; creating = true }, { panelImportar = true }, { Origen.x = 0.95f; Origen.y = 0.08f; onSettings() },
+            Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
 
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,23 +216,25 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = 
                     }
                     Esfera(ArsIcons.Close, "Cerrar búsqueda") { cerrarBusqueda() }
                 }
-            } else {
-                // lo que venías haciendo, a un toque
-                val ultimo = items.firstOrNull { it.id == fp.getString("ultimo", null) && it.folder != Repo.TRASH }
-                if (ultimo != null && Fondo.texto == null) Pill(Modifier.bounceClick(scale = 0.95f) { Origen.x = 0.5f; Origen.y = 0.85f; onOpen(ultimo.id) }) {
-                    Box(Modifier.padding(start = 12.dp).size(8.dp).clip(CircleShape).background(Ars.Accent))
-                    Text("Seguir: ${ultimo.title}", Modifier.widthIn(max = 260.dp).padding(horizontal = 10.dp, vertical = 9.dp), maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                }
-                Pill {
-                    IconButton({ pick.launch(arrayOf("application/pdf", "application/zip", "application/octet-stream", "*/*")) }) { Icon(ArsIcons.Import, "Importar PDF o StarNote") }
-                    Button({ Origen.x = 0.5f; Origen.y = 0.85f; creating = true }, Modifier.padding(vertical = 4.dp).padding(end = 1.dp)) { Icon(ArsIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Nueva nota") }
-                }
-                if (onTab != null) BarraInicio(0, onTab) { Esfera(ArsIcons.Search, "Buscar") { buscando = true } }
-                else Esfera(ArsIcons.Search, "Buscar") { buscando = true }
-            }
+            } else if (inicio == null) Esfera(ArsIcons.Search, "Buscar") { buscar(true) }
+            else Spacer(Modifier.height(60.dp)) // el sitio de la barra, que dibuja Inicio
         }
     } }
+
+    if (panelImportar) {
+        @Composable fun fila(t: String, al: () -> Unit) = Row(Modifier.fillMaxWidth().clip(squircle(12)).clickable { panelImportar = false; al() }.defaultMinSize(minHeight = 46.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) { Text(t, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Icon(ArsIcons.Forward, null, Modifier.size(18.dp), tint = Ars.Muted) }
+        AlertDialog({ panelImportar = false }, title = { Text("Importar") }, confirmButton = { TextButton({ panelImportar = false }) { Text("Cerrar") } }, text = {
+            Column {
+                fila("Un PDF para escribir encima") { pick.launch(arrayOf("application/pdf")) }
+                fila("Un cuaderno de StarNote") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                fila("Revisar lo que llegó de StarNote") { revisando = true }
+                fila("Una copia de ArsNova") { restaurar.launch(arrayOf("*/*")) }
+            } })
+    }
+    if (revisando) androidx.compose.ui.window.Dialog({ revisando = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Ars.Bg)) { RevisarStarNote { revisando = false } }
+    }
 
     menuFor?.let { m ->
         fun mover(dest: String) { repo.setFolder(m.id, dest); items = items.map { if (it.id == m.id) it.copy(folder = dest) else it }; v.tacto(Tacto.GUARDAR); menuFor = null }
@@ -215,11 +266,11 @@ fun LibraryScreen(repo: Repo, onSettings: () -> Unit, onTab: ((Int) -> Unit)? = 
 
 /** Píldora de carpeta: 32 de alto, responde al toque en 48; la elegida va invertida. */
 @Composable
-private fun Chip(texto: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+private fun Chip(texto: String, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, alto: Int = 32, onClick: () -> Unit) {
     val fondo by androidx.compose.animation.animateColorAsState(if (on) Ars.Text else Ars.PillFill, label = "chip")
     val tinta by androidx.compose.animation.animateColorAsState(if (on) Ars.Bg else Ars.Text, label = "chipT")
     Box(Modifier.height(48.dp).bounceClick(onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(Modifier.height(32.dp).clip(CircleShape).background(fondo).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(alto.dp).clip(CircleShape).background(fondo).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = tinta); Spacer(Modifier.width(6.dp)) }
             Text(texto, color = tinta, style = MaterialTheme.typography.labelLarge)
         }
@@ -231,7 +282,7 @@ internal fun NotebookCard(repo: Repo, m: NotebookMeta, modifier: Modifier) {
     val thumb by produceState<ImageBitmap?>(null, m.id, m.updated) {
         value = withContext(Dispatchers.IO) { repo.thumb(m.id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     }
-    val shape = RoundedCornerShape(6.dp, 24.dp, 24.dp, 6.dp)
+    val shape = RoundedCornerShape(6.dp, 20.dp, 20.dp, 6.dp)
     Column(modifier) {
         Box(Modifier.fx("tilt") { inclinar(8f) }.aspectRatio(0.75f).fillMaxWidth().shadow(if (Ars.dark) 0.dp else 8.dp, shape, spotColor = Color.Black.copy(alpha = 0.35f)).clip(shape).background(Color.White).border(1.dp, Ars.GlassBorder, shape).fx("magiccard") { foco(Color.White) }.fx("glare") { destello() }) {
             if (m.pattern > 0) {

@@ -78,6 +78,13 @@ class ScreensTest {
 
     @Test fun libraryNord() { val (r, id) = repo(); RuntimeEnvironment.getApplication().getSharedPreferences("ars", 0).edit().putString("ultimo", id).commit()
         rule.setContent { ArsTheme(3) { com.arsnova.ui.Inicio(r, {}) {} } }; shot("library-nord") }
+    @Test fun portada() { val (r, _) = repo(); rule.mainClock.autoAdvance = false
+        rule.setContent { ArsTheme(2) { com.arsnova.ui.Inicio(r, {}, abrirConPortada = true) {} } }
+        rule.mainClock.advanceTimeBy(300); Thread.sleep(800); rule.mainClock.advanceTimeBy(1400); rule.onRoot().captureRoboImage("build/shots/portada.png") }
+    @Test fun signo() { val (r, _) = repo(); rule.mainClock.autoAdvance = false
+        rule.setContent { ArsTheme(1) { com.arsnova.ui.Inicio(r, {}, abrirConPortada = true) {} } }
+        rule.mainClock.advanceTimeBy(100); Thread.sleep(800); rule.mainClock.advanceTimeBy(200)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Signo de ArsNova")).performClick(); rule.mainClock.advanceTimeBy(1200); rule.onRoot().captureRoboImage("build/shots/portada-signo.png") }
     @Test fun contexto() { val (r, _) = repo(); rule.setContent { ArsTheme(2) { com.arsnova.ui.Inicio(r, {}) {} } }; rule.waitForIdle()
         rule.onAllNodes(androidx.compose.ui.test.hasText("Ideas")).onLast().performTouchInput { longClick() }; rule.waitForIdle()
         rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/contexto.png") }

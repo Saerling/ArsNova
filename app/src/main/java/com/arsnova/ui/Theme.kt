@@ -40,13 +40,13 @@ object Look {
 
 /** Los tres juegos de color: blanco y negro (noche y día) y Nord como opcional. */
 private class Paleta(val bg: Long, val card: Long, val high: Long, val sheet: Long, val text: Long, val muted: Long, val line: Long, val accent: Long, val desk: Long)
-private val Noche = Paleta(0xFF000000, 0xFF141416, 0xFF1D1D21, 0xFF161618, 0xFFF4F2EC, 0xFFA2A2A8, 0xFF2A2A2E, 0xFFB3A7E0, 0xFF000000)
-private val Dia = Paleta(0xFFF4F2EC, 0xFFFBFAF6, 0xFFEBE8DF, 0xFFFBFAF6, 0xFF161614, 0xFF5F5E59, 0xFFDCD8CD, 0xFF5B4B9A, 0xFFE8E5DC)
+private val Noche = Paleta(0xFF000000, 0xFF141416, 0xFF1D1D21, 0xFF161618, 0xFFF4F2EC, 0xFFA2A2A8, 0xFF2A2A2E, 0xFF8F897D, 0xFF000000)
+private val Dia = Paleta(0xFFF4F2EC, 0xFFFBFAF6, 0xFFEBE8DF, 0xFFFBFAF6, 0xFF161614, 0xFF5F5E59, 0xFFDCD8CD, 0xFF6D6A66, 0xFFE8E5DC)
 private val Nord = Paleta(0xFF2E3440, 0xFF3B4252, 0xFF434C5E, 0xFF3B4252, 0xFFECEFF4, 0xFFB8C0CF, 0xFF4C566A, 0xFF88C0D0, 0xFF2E3440)
 
 /**
  * Colores de la filosofía de diseño de las apps: blanco y negro (el color lo pone la tinta de tus notas),
- * Nord opcional y un acento propio de ArsNova (lila tinta) que solo aparece en detalles.
+ * Nord opcional y como acento el gris cálido de la luz de su ícono, solo en detalles.
  */
 object Ars {
     var dark by mutableStateOf(false)

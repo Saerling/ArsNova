@@ -11,7 +11,7 @@ object Merge {
         val nb = Notebook(l.id, pick(b?.title, l.title, r.title), pick(b?.cover, l.cover, r.cover), pick(b?.template, l.template, r.template),
             maxOf(l.updated, r.updated), list(b?.pages, l.pages, r.pages, { it.id }, ::samePage, ::page).toMutableList(),
             (l.recs + r.recs.filter { x -> l.recs.none { it.file == x.file } }).toMutableList(),
-            pick(b?.pattern, l.pattern, r.pattern), pick(b?.folder, l.folder, r.folder))
+            pick(b?.pattern, l.pattern, r.pattern), pick(b?.folder, l.folder, r.folder), l.origen.ifEmpty { r.origen })
         return nb
     }
 

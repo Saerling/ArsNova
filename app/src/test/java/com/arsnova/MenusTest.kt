@@ -147,6 +147,7 @@ class MenusTest {
         val (r, _) = repo(); var settings = false
         rule.setContent { ArsTheme(2) { LibraryScreen(r, { settings = true }) {} } }; rule.waitForIdle()
         step("Ajustes") { desc("Ajustes"); assertTrue(settings) }
+        step("Importar › panel") { desc("Importar"); has("Un cuaderno de StarNote"); has("Una copia de ArsNova"); shot("menu-importar"); tap("Cerrar") }
         step("Nueva nota › Crear") { tap("Nueva nota"); has("Crear nota"); shot("menu-new"); tap("Crear") }
         step("Nota › menú") { rule.onAllNodesWithText("Ideas").onFirst().performTouchInput { longClick() }; rule.waitForIdle(); has("Renombrar"); has("Mover a la papelera"); back() }
         step("Nota › mover a carpeta") { rule.onAllNodesWithText("Ideas").onFirst().performTouchInput { longClick() }; rule.waitForIdle(); tap("Mover a carpeta"); tap("Cerrar") }
@@ -158,8 +159,8 @@ class MenusTest {
     /** Pantalla principal: pestañas Inicio y Entrenar. */
     @Test fun pestanas() {
         val (r, _) = repo(); rule.setContent { ArsTheme(2) { com.arsnova.ui.Inicio(r, {}) {} } }; rule.waitForIdle(); shot("inicio")
-        tap("Entrenar"); rule.waitForIdle(); has("Junta muestras"); has("Cargar modelos"); shot("entrenar")
-        tap("Inicio"); rule.waitForIdle(); has("Nueva nota")
+        desc("Entrenar"); rule.waitForIdle(); has("Junta muestras"); has("Cargar modelos"); shot("entrenar")
+        desc("Inicio"); rule.waitForIdle(); has("Nueva nota")
     }
 
     /** La vista LaTeX tapa la barra del editor (antes la barra se pintaba encima de su cabecera). */

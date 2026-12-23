@@ -66,7 +66,7 @@ fun TarjetaNota(repo: Repo, m: NotebookMeta, onDismiss: () -> Unit, acciones: Li
         var baja by remember { mutableFloatStateOf(0f) }
         Surface(Modifier.width(320.dp).graphicsLayer { val k = 0.85f + 0.15f * a.value; scaleX = k; scaleY = k; alpha = a.value.coerceIn(0f, 1f); translationY = baja }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (baja > 90.dp.toPx()) onDismiss() else baja = 0f }, onDragCancel = { baja = 0f }) { c, d -> c.consume(); baja = (baja + d).coerceAtLeast(0f) } },
-            shape = squircle(32), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
+            shape = squircle(28), color = Ars.Sheet, border = BorderStroke(1.dp, Ars.GlassBorder), shadowElevation = 18.dp) {
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(72.dp, 96.dp).clip(RoundedCornerShape(4.dp, 12.dp, 12.dp, 4.dp)).background(androidx.compose.ui.graphics.Color.White)) {
@@ -81,7 +81,7 @@ fun TarjetaNota(repo: Repo, m: NotebookMeta, onDismiss: () -> Unit, acciones: Li
                     }
                 }
                 acciones.forEach { x ->
-                    Row(Modifier.fillMaxWidth().height(48.dp).clip(squircle(16)).clickable(onClick = x.hacer).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(48.dp).clip(squircle(12)).clickable(onClick = x.hacer).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         val c = if (x.peligro) Brand else Ars.Text
                         Icon(x.icon, null, Modifier.size(20.dp), tint = c)
                         Text(x.texto, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge, color = c)

@@ -129,10 +129,12 @@ class Notebook(
     val recs: MutableList<Rec> = mutableListOf(),
     var pattern: Int = 0,
     var folder: String = "",
+    /** De qué documento de StarNote salió (huella de su contenido), para no importar dos veces lo mismo. */
+    val origen: String = "",
 )
 
 @Serializable
 class Rec(val file: String, val start: Long, var dur: Long = 0)
 
 @Serializable
-data class NotebookMeta(val id: String, val title: String, val cover: Int, val updated: Long, val pages: Int, val text: String = "", val pattern: Int = 0, val folder: String = "")
+data class NotebookMeta(val id: String, val title: String, val cover: Int, val updated: Long, val pages: Int, val text: String = "", val pattern: Int = 0, val folder: String = "", val origen: String = "")

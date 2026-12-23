@@ -38,6 +38,9 @@ object ArsIcons {
         "Grid" to listOf("M4.5 4.5h15v15h-15z", "M4.5 9.5h15M4.5 14.5h15M9.5 4.5v15M14.5 4.5v15"),
         "Trash" to listOf("M5 7h14", "M10 7V4.8h4V7", "M7 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L17 7", "M10.3 11v5.5M13.7 11v5.5"),
         "Export" to listOf("M12 15V4.5M8 8.5l4-4 4 4", "M5 13v5a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-5"),
+        "FileDown" to listOf("M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z", "M14 2v4a2 2 0 0 0 2 2h4", "M12 18v-6", "M9 15l3 3 3-3"),
+        "Home" to listOf("M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"),
+        "Cap" to listOf("M21.4 10.9a1 1 0 0 0 0-1.8l-8.6-3.9a2 2 0 0 0-1.6 0l-8.6 3.9a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0z", "M22 10v6", "M6 12.5V16a6 3 0 0 0 12 0v-3.5"),
         "Import" to listOf("M12 4.5V15M8 11l4 4 4-4", "M5 13v5a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-5"),
         "Mic" to listOf("M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3z", "M6 11.5a6 6 0 0 0 12 0", "M12 17.5v3"),
         "Stop" to listOf("F:M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z"),
@@ -78,7 +81,7 @@ object ArsIcons {
     val Pen get() = this["Pen"]; val Highlighter get() = this["Highlighter"]; val Eraser get() = this["Eraser"]; val Lasso get() = this["Lasso"]
     val Tape get() = this["Tape"]; val Laser get() = this["Laser"]; val Text get() = this["Text"]; val Image get() = this["Image"]
     val PageAdd get() = this["PageAdd"]; val Grid get() = this["Grid"]; val Trash get() = this["Trash"]; val Export get() = this["Export"]
-    val Import get() = this["Import"]; val Mic get() = this["Mic"]; val Stop get() = this["Stop"]; val Headphones get() = this["Headphones"]
+    val Import get() = this["Import"]; val FileDown get() = this["FileDown"]; val Home get() = this["Home"]; val Cap get() = this["Cap"]; val Mic get() = this["Mic"]; val Stop get() = this["Stop"]; val Headphones get() = this["Headphones"]
     val Play get() = this["Play"]; val Pause get() = this["Pause"]; val Sparkle get() = this["Sparkle"]; val Fit get() = this["Fit"]
     val Smile get() = this["Smile"]; val Copy get() = this["Copy"]; val AlignLeft get() = this["AlignLeft"]; val AlignCenter get() = this["AlignCenter"]
     val AlignRight get() = this["AlignRight"]; val Bold get() = this["Bold"]; val Folder get() = this["Folder"]; val Edit get() = this["Edit"]
