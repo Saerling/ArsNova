@@ -1,1 +1,2 @@
-cuadernos_en_indice_tras_actualizar 0
+uid_antes_y_despues 10194 10194
+cuadernos_en_indice_tras_actualizar 6
