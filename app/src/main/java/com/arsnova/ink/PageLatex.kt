@@ -65,7 +65,7 @@ object PageLatex {
     suspend fun convert(ctx: Context, p: Page, title: String): Out {
         val router = Router.get(ctx); val math = MathInk.get(ctx)
         // lector de texto: ML Kit (Google) o el propio, entrenable (Ajustes › Escritura)
-        val own = ctx.getSharedPreferences("ars", 0).getBoolean("ownText", false); val textInk = if (own) TextInk.get(ctx) else null
+        val own = ctx.getSharedPreferences("ars", 0).getBoolean("ownText", true); val textInk = if (own) TextInk.get(ctx) else null
         suspend fun read(g: List<Stroke>): String? = if (textInk != null) textInk.recognizeStrokes(g)?.text else Recognizer.text(g)
         val parts = ArrayList<Part>(); var nt = 0; var nm = 0; var nd = 0; val seen = ArrayList<Grupo>()
         val ink = p.strokes.filter { !it.hl && it.style != 11 && it.pts.size >= 6 }

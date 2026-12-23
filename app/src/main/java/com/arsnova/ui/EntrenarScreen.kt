@@ -48,7 +48,7 @@ fun EntrenarScreen() {
     val n = remember(tick) { mapOf("formulas" to Dictado.count(ctx), "texto" to Muestras.count(ctx, Muestras.TEXTO),
         "decisor" to Muestras.count(ctx, Muestras.DECISOR), "figuras" to Muestras.count(ctx, Muestras.FIGURAS)) }
     var propios by remember(tick) { mutableStateOf(Modelos.propios(ctx)) }
-    var ownText by remember { mutableStateOf(p.getBoolean("ownText", false)) }
+    var ownText by remember { mutableStateOf(p.getBoolean("ownText", true)) }
     var busy by remember { mutableStateOf(false) }
     fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_LONG).show()
     val export = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -57,7 +57,7 @@ fun EntrenarScreen() {
     val load = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) { busy = true; scope.launch {
             val msg = withContext(Dispatchers.IO) { runCatching { Modelos.instalar(ctx, ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }) }.getOrElse { it.message ?: "No se pudo cargar" } }
-            busy = false; propios = Modelos.propios(ctx); ownText = p.getBoolean("ownText", false); toast(msg) } } }
+            busy = false; propios = Modelos.propios(ctx); ownText = p.getBoolean("ownText", true); toast(msg) } } }
 
     Ambient(Modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize().statusBarsPadding().wrapContentWidth().widthIn(max = 1100.dp),
@@ -76,7 +76,7 @@ fun EntrenarScreen() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ load.launch(arrayOf("*/*")) }, enabled = !busy) { Text(if (busy) "Cargando…" else "Cargar modelos") }
                         if (Modelos.informe(ctx) != null) TextButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Modelos.informe(ctx)), "Compartir informe de modelos")) }) { Text("Informe") }
-                        if (propios.isNotEmpty()) TextButton({ Modelos.originales(ctx); propios = emptyList(); ownText = false; toast("Volviste a los modelos originales") }) { Text("Volver a los originales") } } }
+                        if (propios.isNotEmpty()) TextButton({ Modelos.originales(ctx); propios = emptyList(); ownText = true; toast("Volviste a los modelos de serie") }) { Text("Volver a los de serie") } } }
             } }
             item(span = { GridItemSpan(maxLineSpan) }) { Text("Muestras por modelo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
             items(listOf(

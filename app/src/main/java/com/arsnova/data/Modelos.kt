@@ -27,7 +27,7 @@ object Modelos {
 
     fun originales(ctx: Context) {
         listOf(MathInk.custom(ctx), Router.custom(ctx), Router.figFile(ctx), TextInk.custom(ctx), TextInk.customMeta(ctx)).forEach { it.delete() }
-        ctx.getSharedPreferences("ars", 0).edit().putBoolean("ownText", false).apply(); reset()
+        ctx.getSharedPreferences("ars", 0).edit().remove("ownText").apply(); reset()
     }
     private fun reset() { MathInk.reset(); Router.reset(); TextInk.reset() }
 

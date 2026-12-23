@@ -9,7 +9,7 @@ import java.io.File
 /** El decisor da lo mismo que el original en C de AbelNotes, con sus 12 grupos de prueba (test/fixtures/region_router). */
 class RouterTest {
     @Test fun igualQueElOriginal() {
-        val r = Router.parse(File("src/main/assets/${Router.ASSET}").readBytes())
+        val r = Router.parse(File("src/test/resources/originales/region_router.abnn").readBytes())
         val units = Json.parseToJsonElement(javaClass.getResource("/router_units.json")!!.readText()).jsonObject["units"]!!.jsonArray
         var ok = 0
         for (u in units) { val o = u.jsonObject
