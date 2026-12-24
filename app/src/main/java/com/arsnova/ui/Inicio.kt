@@ -51,6 +51,9 @@ fun Inicio(repo: Repo, onSettings: () -> Unit, abrirConPortada: Boolean = false,
         if (abrirConPortada) { delay(2000); if (!tocada && pager.currentPage == 0 && !pager.isScrollInProgress) pager.animateScrollToPage(1, animationSpec = subida) }
     }
     LaunchedEffect(pager.settledPage) { if (pager.settledPage == 1) onPortadaVista() }
+    // la otra página se prepara después del primer cuadro: así abrir la app no paga las dos a la vez
+    var pintado by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; pintado = true }
     val sube = { (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
     val enPortada by remember { derivedStateOf { tab == 0 && pager.currentPage + pager.currentPageOffsetFraction < 0.6f } }
 
@@ -64,7 +67,7 @@ fun Inicio(repo: Repo, onSettings: () -> Unit, abrirConPortada: Boolean = false,
     Box(Modifier.fillMaxSize().background(Ars.Bg)) {
         if (tab == 0) {
             val notas = remember(Fondo.hechos, pager.settledPage) { repo.list().filter { it.folder != Repo.TRASH } }
-            VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { pagina ->
+            VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = if (pintado) 1 else 0) { pagina ->
                 if (pagina == 0) Portada(
                     "${notas.size}", if (notas.size == 1) "cuaderno" else "cuadernos",
                     notas.firstOrNull()?.let { "Guardada" to it.title } ?: ("Lista" to "para tu primera nota"),
