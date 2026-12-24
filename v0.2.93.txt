@@ -1,27 +1,29 @@
 version v0.2.93
 apk_bytes 51609485
 instalado_recien_kb 56764
-arranque_ms  1497 1603 1771 1779 1574 1897 1545 1605 1378
+arranque_ms  1509 1609 1366 1430 1360 1480 1452 1578 1589
 cuadernos_listados 6
-arranque_mediana_ms 1603
-memoria_pss_kb 49510
+arranque_mediana_ms 1480
+arranque_sin_animaciones_ms  1559 1707 1397 1674 1800 1467 1785 1409 1598
+arranque_sin_animaciones_mediana_ms 1598
+memoria_pss_kb 49326
  App Summary
                        Pss(KB)                        Rss(KB)
                         ------                         ------
-           Java Heap:     3404                          38032
-         Native Heap:    16084                          19352
-                Code:     9088                          95136
-               Stack:      620                            624
+           Java Heap:     3388                          38032
+         Native Heap:    16296                          19584
+                Code:     9032                          96288
+               Stack:      624                            628
             Graphics:        0                              0
-       Private Other:    11004
-              System:     5518
-             Unknown:                                   15632
+       Private Other:    10400
+              System:     5774
+             Unknown:                                   15336
  
-           TOTAL PSS:    45718            TOTAL RSS:   168776      TOTAL SWAP (KB):        0
+           TOTAL PSS:    45514            TOTAL RSS:   169868      TOTAL SWAP (KB):        0
 cpu_en_reposo_ticks_20s 0
 cuadros_en_reposo_20s 0
 restos_de_importar_que_quedan_kb 51204
-datos_kb 58544
-cache_kb 51660
+datos_kb 58548
+cache_kb 51664
 instalado_kb 56764
-memoria_en_segundo_plano_pss_kb 51377
+memoria_en_segundo_plano_pss_kb 50890
