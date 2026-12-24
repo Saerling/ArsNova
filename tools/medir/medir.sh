@@ -35,6 +35,16 @@ done
 say "arranque_ms $T"
 say "cuadernos_listados $(adb shell cat /data/data/$P/files/nb/index.json | grep -o '"id"' | wc -l)"
 say "arranque_mediana_ms $(echo $T | tr ' ' '\n' | sort -n | sed -n 5p)"
+# lo mismo con las animaciones quitadas (la versión nueva abre entonces sin portada): dice cuánto cuesta la portada
+adb shell settings put global animator_duration_scale 0; T=""
+for i in 1 2 3 4 5 6 7 8 9; do
+  adb shell am force-stop $P; sleep 3
+  T="$T $(adb shell am start -W -n $A | grep TotalTime | tr -dc '0-9')"
+  sleep 5
+done
+adb shell settings put global animator_duration_scale 1
+say "arranque_sin_animaciones_ms $T"
+say "arranque_sin_animaciones_mediana_ms $(echo $T | tr ' ' '\n' | sort -n | sed -n 5p)"
 # restos de una importación cortada (50 MB, como los que deja StarNote): ¿siguen después de abrir la app?
 adb shell am force-stop $P
 adb shell mkdir -p /data/data/$P/cache; adb shell dd if=/dev/zero of=/data/data/$P/cache/starnote-resto.zip bs=1048576 count=50 2>/dev/null
