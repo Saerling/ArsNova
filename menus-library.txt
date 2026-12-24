@@ -1,0 +1,10 @@
+OK 6
+Ajustes
+Importar › panel
+Nueva nota › Crear
+Nota › menú
+Nota › mover a carpeta
+Nota › papelera y restaurar
+
+FALLOS 0
+

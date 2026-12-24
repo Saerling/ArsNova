@@ -1,0 +1,38 @@
+OK 34
+Barra › Bolígrafo (elegir y abrir ajustes)
+Barra › Pluma estilográfica (elegir y abrir ajustes)
+Barra › Lápiz (elegir y abrir ajustes)
+Barra › Resaltador (elegir y abrir ajustes)
+Barra › Borrador (elegir y abrir ajustes)
+Barra › Lazo (elegir y abrir ajustes)
+Barra › Cinta para ocultar (elegir y abrir ajustes)
+Barra › Puntero láser (elegir y abrir ajustes)
+Barra › Lazo visible
+Barra › Deshacer / Rehacer
+Barra › color rápido
+Insertar › Formas
+Insertar › Stickers
+Insertar › Líneas y cuadrículas
+Insertar › Página
+⋯ › Editar barra
+Barra › arrastrar para reordenar
+Dial › todos los lápices
+⋯ › Ajustes del lápiz
+⋯ › Líneas y cuadrículas
+⋯ › Dibujar con el dedo
+⋯ › Mejorar escritura a mano
+⋯ › Minimizar automáticamente
+⋮ › Añadir página
+⋮ › Eliminar página
+⋮ › Plantilla:
+⋮ › Solo lápiz
+⋮ › Ajustar a pantalla
+⋮ › Configurar doble toque
+⋮ › Vista LaTeX
+Zoom › menú
+Buscador de la nota
+Páginas
+Minimizar y volver a mostrar
+
+FALLOS 0
+

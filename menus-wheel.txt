@@ -1,0 +1,12 @@
+OK 8
+Dial › Bolígrafo
+Dial › Pluma estilográfica
+Dial › Lápiz
+Dial › Resaltador
+Dial › Borrador
+Dial › Lazo
+Dial › Cinta para ocultar
+Dial › Puntero láser
+
+FALLOS 0
+
