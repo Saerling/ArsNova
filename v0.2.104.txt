@@ -1,27 +1,27 @@
 version v0.2.104
 apk_bytes 52079039
 instalado_recien_kb 57272
-arranque_ms  1962 1653 1845 1754 2003 2018 2029 1985 1858
+arranque_ms  2175 1961 2261 2112 1984 1948 1891 2095 1835
 cuadernos_listados 6
-arranque_mediana_ms 1962
-memoria_pss_kb 53449
+arranque_mediana_ms 1984
+memoria_pss_kb 53843
  App Summary
                        Pss(KB)                        Rss(KB)
                         ------                         ------
-           Java Heap:     3628                          38296
-         Native Heap:    20124                          23368
-                Code:     9400                          97580
-               Stack:      676                            680
+           Java Heap:     3672                          38292
+         Native Heap:    20736                          23996
+                Code:     9200                          96240
+               Stack:      640                            644
             Graphics:        0                              0
-       Private Other:    10868
-              System:     5672
-             Unknown:                                   15336
+       Private Other:    10780
+              System:     5901
+             Unknown:                                   15596
  
-           TOTAL PSS:    50368            TOTAL RSS:   175260      TOTAL SWAP (KB):        0
+           TOTAL PSS:    50929            TOTAL RSS:   174768      TOTAL SWAP (KB):        0
 cpu_en_reposo_ticks_20s 0
 cuadros_en_reposo_20s 0
 restos_de_importar_que_quedan_kb 0
 datos_kb 7376
 cache_kb 492
 instalado_kb 57272
-memoria_en_segundo_plano_pss_kb 54883
+memoria_en_segundo_plano_pss_kb 55050
